@@ -15,12 +15,13 @@ import Theme
         _ note: Note,
         pinned: Bool = true,
         hovered: Bool = false,
+        focused: Bool = false,
         editing: Bool = false,
         problem: NoteProblem? = nil,
         options: NotePanelDisplayOptions = NotePanelDisplayOptions()
     ) -> TopRowState {
         TopRowState(
-            note: note, isPinned: pinned, isHovered: hovered, isEditingTitle: editing,
+            note: note, isPinned: pinned, isHovered: hovered, isFocused: focused, isEditingTitle: editing,
             problem: problem, options: options, now: now, calendar: Calendar(identifier: .gregorian)
         )
     }
@@ -41,6 +42,14 @@ import Theme
         #expect(hovered.pin == .init(symbolName: "pin.fill", alpha: 1, color: .text2, isOn: true))
     }
 
+    @Test func focusDarkensOnlyTheTitle() {
+        let focused = state(note(), focused: true)
+        #expect(focused.titleColor == .text)
+        #expect(focused.hoverControlsAlpha == 0)
+        #expect(focused.pin == .init(symbolName: "pin.fill", alpha: 1, color: .text3, isOn: true))
+        #expect(state(note(), pinned: false, focused: true).pin.alpha == 0)
+    }
+
     @Test func unpinnedPinAppearsOnlyOnHover() {
         #expect(state(note(), pinned: false).pin == .init(symbolName: "pin", alpha: 0, color: .text2, isOn: false))
         #expect(state(note(), pinned: false, hovered: true).pin.alpha == 1)
@@ -51,6 +60,7 @@ import Theme
         #expect(untitled.title == "제목 없음")
         #expect(untitled.isTitlePlaceholder)
         #expect(untitled.titleColor == .text3)
+        #expect(state(note(title: ""), focused: true).titleColor == .text)
     }
 
     @Test func editingTheTitleDarkensItWithoutHover() {

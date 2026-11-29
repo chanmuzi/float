@@ -27,6 +27,10 @@ final class NoteWindowController: NSObject {
     var hoverOverride: Bool? {
         didSet { refreshChrome(animated: true) }
     }
+    /// 확인용 실행에서 키 창을 만들지 않고 제목의 포커스 모습을 정한다.
+    var focusOverride: Bool? {
+        didSet { refreshTopRow(animated: true) }
+    }
 
     // 창 크기(`+Sizing`)
     var contentHeight: CGFloat = 0
@@ -192,10 +196,23 @@ final class NoteWindowController: NSObject {
 
     func refreshChrome(animated: Bool) {
         refreshScheduleMarkers()
+        refreshTopRow(animated: animated)
+        if let textView = editor.view as? NSTextView {
+            TextInputPolicy.applyNoteStyle(to: textView, theme: environment.theme,
+                                           underline: environment.options().underlineMarkedText, selection: .editorSelection)
+        }
+        refreshFormatBar(animated: animated)
+        editor.setNotePalette(note.colorID?.rawValue)
+        root.background.setPalette(note.colorID?.rawValue, animated: animated)
+        scheduleReminderRefresh()
+    }
+
+    func refreshTopRow(animated: Bool) {
         let state = TopRowState(
             note: note,
             isPinned: isPinned,
             isHovered: isHovered,
+            isFocused: focusOverride ?? panel.isKeyWindow,
             isEditingTitle: root.topRow.isEditingTitle,
             problem: problem,
             options: environment.options(),
@@ -206,15 +223,7 @@ final class NoteWindowController: NSObject {
         root.topRow.agentState = environment.agentFace(note.id)
         root.topRow.apply(state, animated: animated)
         root.topRow.underlineMarkedText = environment.options().underlineMarkedText
-        if let textView = editor.view as? NSTextView {
-            TextInputPolicy.applyNoteStyle(to: textView, theme: environment.theme,
-                                           underline: environment.options().underlineMarkedText, selection: .editorSelection)
-        }
-        refreshFormatBar(animated: animated)
-        editor.setNotePalette(note.colorID?.rawValue)
-        root.background.setPalette(note.colorID?.rawValue, animated: animated)
         panel.title = state.title
-        scheduleReminderRefresh()
     }
 
     private func refreshScheduleMarkers() {

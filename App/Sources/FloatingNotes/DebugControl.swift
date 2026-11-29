@@ -29,6 +29,7 @@ extension NotePanelCoordinator {
 /// - `focus <id>`: 앱을 앞으로 가져와 그 노트 본문에 커서를 둔다. `unfocus`: 그 전에 앞에 있던 앱으로 돌려준다.
 ///   그 사이에는 사용자가 치는 글자가 그 노트로 들어가므로 짧게만 쓴다.
 /// - `hover <id> on|off|auto`, `pin <id> on|off`, `color <id> <팔레트 키|none>`
+/// - `focus-appearance <id> on|off|auto`: passive 실행에서 제목의 포커스 모습을 정한다.
 /// - `menu <id> <파일 이름>`: 더 보기 메뉴를 띄워 그 모습을 PNG로 쓰고 닫는다.
 /// - `snapshot <id> <파일 이름>`: 그 노트 창의 내용을 앱 안에서 그려 PNG로 쓴다. 화면을 찍지 않으므로
 ///   화면 기록 권한이 필요 없지만, 뒤 배경 흐림과 창 그림자는 담기지 않는다.
@@ -736,6 +737,8 @@ final class DebugControl {
             }
         case ("hover", let id?, let state?):
             notePanels.setHoverOverride(state == "auto" ? nil : state == "on", for: id)
+        case ("focus-appearance", let id?, let state?) where isPassive:
+            notePanels.setFocusOverride(state == "auto" ? nil : state == "on", for: id)
         case ("pin", let id?, let state?): notePanels.setPinned(state == "on", for: id)
         case ("color", let id?, let key?):
             notePanels.setColor(key == "none" ? nil : PaletteID(rawValue: key), for: id)

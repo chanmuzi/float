@@ -3,7 +3,7 @@ import Models
 import Theme
 
 /// 상단 줄에 무엇을 어떤 색으로 보일지(spec 5.2, 5.5).
-/// 입력에 포커스가 없다. 포커스는 창 모습을 바꾸지 않는다(규칙 5).
+/// 키 창에서는 제목 색만 바뀐다(규칙 5).
 struct TopRowState: Hashable {
     struct Pin: Hashable {
         var symbolName: String
@@ -32,6 +32,7 @@ struct TopRowState: Hashable {
         note: Note,
         isPinned: Bool,
         isHovered: Bool,
+        isFocused: Bool,
         isEditingTitle: Bool,
         problem: NoteProblem?,
         options: NotePanelDisplayOptions,
@@ -41,7 +42,7 @@ struct TopRowState: Hashable {
         paletteID = note.colorID?.rawValue
         title = note.title.isEmpty ? Self.untitled : note.title
         isTitlePlaceholder = note.title.isEmpty
-        titleColor = isHovered || isEditingTitle ? .text : .text3
+        titleColor = isHovered || isFocused || isEditingTitle ? .text : .text3
         hoverControlsAlpha = isHovered ? 1 : 0
         var reminderOptions = options
         reminderOptions.reminder = .time

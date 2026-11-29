@@ -44,7 +44,7 @@ import Theme
         panel.contentView = row
         let now = Date()
         let note = Note(id: NoteID(rawValue: "top"), title: "노트", reminder: now.addingTimeInterval(-86400), created: now, modified: now)
-        row.apply(TopRowState(note: note, isPinned: true, isHovered: true, isEditingTitle: false,
+        row.apply(TopRowState(note: note, isPinned: true, isHovered: true, isFocused: false, isEditingTitle: false,
                               problem: nil, options: .init(), now: now, calendar: .current), animated: false)
         let buttons = row.subviews.compactMap { $0 as? IconButton }
             .filter { !$0.isHidden && $0.alphaValue > 0 }.sorted { $0.frame.minX < $1.frame.minX }
@@ -94,7 +94,7 @@ import Theme
         let now = Date()
         let note = Note(id: NoteID(rawValue: "drawer"), title: "서랍", reminder: now, created: now, modified: now)
         func apply(_ hovered: Bool, animated: Bool) {
-            row.apply(TopRowState(note: note, isPinned: true, isHovered: hovered, isEditingTitle: false,
+            row.apply(TopRowState(note: note, isPinned: true, isHovered: hovered, isFocused: false, isEditingTitle: false,
                                   problem: nil, options: .init(), now: now, calendar: .current), animated: animated)
         }
         apply(false, animated: false)

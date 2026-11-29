@@ -423,6 +423,11 @@ public final class NotePanelCoordinator {
         controllers[id]?.hoverOverride = hovered
     }
 
+    /// 확인용 실행에서 제목의 포커스 모습을 정한다. `nil`이면 창의 키 상태를 따른다.
+    public func setFocusOverride(_ focused: Bool?, for id: NoteID) {
+        controllers[id]?.focusOverride = focused
+    }
+
     // MARK: - 안쪽
 
     /// 사용자가 노트 창의 버튼을 누르기 시작했다. 보통 창을 누른 것처럼 앱이 앞으로 온다(D-025).

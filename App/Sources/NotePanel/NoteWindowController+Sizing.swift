@@ -202,13 +202,15 @@ extension NoteWindowController: NSWindowDelegate {
     /// 키 창이 되면 맨 앞에 온 것이다. 겹친 차례를 적고, 다른 프로그램이 고친 파일을 다시 읽게 한다.
     func windowDidBecomeKey(_ notification: Notification) {
         environment.recorder.recordFronted(noteID, openedAt: environment.now())
+        refreshTopRow(animated: true)
         refreshFormatBar(focusChanged: true)
         coordinator?.noteWindowDidBecomeKey()
     }
 
-    /// 포커스는 창 모습을 바꾸지 않는다(규칙 5). 고치던 제목만 마무리한다.
+    /// 제목 편집을 마친 뒤 현재 호버에 맞게 제목 색을 갱신한다.
     func windowDidResignKey(_ notification: Notification) {
         refreshFormatBar(focusChanged: true)
         root.topRow.endTitleEditing()
+        refreshTopRow(animated: true)
     }
 }

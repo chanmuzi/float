@@ -44,6 +44,26 @@ import Theme
 
     // MARK: - 크기와 상태 조합
 
+    @Test func focusAppearanceUpdatesTheTitleWithoutTakingKey() throws {
+        let coordinator = try fixture.makeCoordinator()
+        defer { fixture.cleanUp(coordinator) }
+        let note = try fixture.notes.create(NoteDraft(title: "제목"))
+        try coordinator.open(note.id, focus: false)
+        let controller = try #require(coordinator.controllers[note.id])
+        let row = controller.root.topRow
+        let title = try #require(row.subviews.compactMap { $0 as? TitleField }.first)
+        coordinator.setHoverOverride(false, for: note.id)
+        row.advanceDrawer(by: 1)
+
+        for (override, token): (Bool?, ColorToken) in [(true, .text), (false, .text3), (true, .text), (nil, .text3)] {
+            coordinator.setFocusOverride(override, for: note.id)
+            let expected = fixture.theme.noteTextColor(token, paletteID: nil)
+            #expect(title.textColor?.usingColorSpace(.sRGB) == expected.usingColorSpace(.sRGB))
+            #expect(row.closeButton.isHidden && row.closeButton.alphaValue == 0)
+            #expect(!controller.panel.isKeyWindow)
+        }
+    }
+
     @Test func windowFrameStaysFixedAsHoverRepositionsTheClock() throws {
         let coordinator = try fixture.makeCoordinator()
         defer { fixture.cleanUp(coordinator) }

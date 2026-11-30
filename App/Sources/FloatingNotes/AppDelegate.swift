@@ -276,8 +276,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 shown: options.menuBarIconOverride ?? environment.settings.settings.showsMenuBarIcon
             )
             registerGlobalHotKeys(shortcuts, commands)
-            // 떠 있던 노트가 없으면 닫은 노트를 찾는 주된 길인 라이브러리를 연다.
-            if notePanels.restoreOpenNotes().isEmpty { library.show() }
+            let restoredNotes = notePanels.restoreOpenNotes()
+            switch LaunchLibraryPlacement(restoredNotes: !restoredNotes.isEmpty, wasOpen: library.model.preferences.value.wasOpenAtQuit) {
+            case .front: library.show()
+            case .behindNotes: library.show(behindRestoredNotes: true)
+            case .closed: break
+            }
             #if DEBUG
             try startDebugging(router: router, notePanels: notePanels)
             #endif
@@ -328,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activationLog.notice("\(message, privacy: .public)")
         if decision.reused { return }
         switch decision.reason {
-        case .showLibrary, .appLeft, .helperReturn:
+        case .untargeted, .appLeft, .helperReturn:
             // 같은 활성화 알림이 반복되어도 이미 기다리는 앱의 상태를 잃지 않는다.
             if pendingLibraryRaise != nil { return }
         default:
@@ -346,7 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         guard waitsForPress || previousApp != nil else {
-            library?.bringForward()
+            restoreWindowsOnReopen(previousNote: noteBeforeResigning, waitForActivation: true)
             return
         }
         scheduleActivationCheck(history, previousApp: previousApp, allowsAnimationWait: true)
@@ -366,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if reason == .appLeft {
                 if let noteBeforeResigning { notePanels?.returnKey(to: noteBeforeResigning) }
             } else {
-                library?.bringForward()
+                restoreWindowsOnReopen(previousNote: noteBeforeResigning)
             }
         }
         pendingLibraryRaise = raise
@@ -449,11 +453,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return
                     }
                 }
+                saveLibraryOpenState()
                 sender.reply(toApplicationShouldTerminate: true)
             }
             return .terminateLater
         }
+        saveLibraryOpenState()
         return .terminateNow
+    }
+
+    private func saveLibraryOpenState() {
+        do { try library?.saveOpenStateForNextLaunch() }
+        catch { AppLog.warning("끝내기 전에 라이브러리 열림 상태를 저장하지 못했습니다: \(error)") }
     }
 
     /// 한데 모아 쓰려고 미뤄 둔 창 상태를 쓴다. 쓰지 못해도 끝내기를 막지 않는다(노트의 글이 아니다).
@@ -475,13 +486,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
-    /// Dock, Spotlight의 재열기는 라이브러리 한 창만 대상으로 한다.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        noteBeforeResigning = nil
         cancelPendingActivation()
-        activationLog.notice("reopen decision=showLibrary")
-        library?.bringForward()
+        // 활성 상태에서 재열기만 반복하면 예전 키 노트를 다시 선택하지 않는다.
+        let previousNote = sender.isActive && sender.keyWindow != nil ? nil : noteBeforeResigning
+        activationFocus.didHandleReopen()
+        restoreWindowsOnReopen(previousNote: previousNote, waitForActivation: !sender.isActive)
         return false
+    }
+
+    private func restoreWindowsOnReopen(previousNote: NoteID?, waitForActivation: Bool = false) {
+        guard let notePanels, let library else { return }
+        // AppKit의 재열기 인자는 노트 패널과 최소화된 창을 구별하지 못한다.
+        // 메뉴 막대 아이콘이나 시스템 메뉴는 사용자가 열어 둔 창에 포함하지 않는다.
+        let hasVisibleWindow = NSApp.windows.contains {
+            $0.isVisible && !$0.isMiniaturized && $0.level.rawValue < NSWindow.Level.mainMenu.rawValue
+                && $0.windowNumber != menuBarIcon?.item?.windowNumber
+        }
+        let hidden = notePanels.areNotesHidden
+        let hasNotes = hidden ? !notePanels.openNoteIDs.isEmpty : notePanels.frontmostNoteID != nil
+        let decision = ReopenDecision(notesHidden: hidden, hasVisibleOrHiddenNotes: hasNotes,
+                                      libraryVisible: library.window.map { $0.isVisible && !$0.isMiniaturized } ?? false,
+                                      hasVisibleWindow: hasVisibleWindow)
+        activationLog.notice("restore-windows focus=\(decision.focus.rawValue, privacy: .public) unhide=\(decision.unhideNotes)")
+        if decision.unhideNotes { notePanels.toggleAllHidden() }
+        switch decision.focus {
+        case .library: library.bringForward()
+        case .previousNote:
+            if waitForActivation { noteToRestore = previousNote }
+            else if let previousNote { notePanels.returnKey(to: previousNote) }
+        case .unchanged: break
+        }
     }
 
     // MARK: - 메뉴 막대 아이콘과 Dock 메뉴

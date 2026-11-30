@@ -76,24 +76,24 @@ import Testing
 
     // MARK: - 앱이 앞으로 왔을 때
 
-    /// 첫 실행의 복원을 지키고 다음 앱 전환에서 라이브러리를 연다.
-    @Test func launchActivationIsIgnoredAndLaterActivationsShowTheLibrary() {
+    /// 첫 실행의 복원을 지키고 다음 앱 전환에서 현재 창 상태를 따른다.
+    @Test func launchActivationIsIgnoredAndLaterActivationsUseWindowState() {
         var policy = ActivationFocusPolicy()
         // 다 켜기 전에 온 활성화.
-        let whileLaunching = policy.decide(at: 9).reason == .showLibrary
+        let whileLaunching = policy.decide(at: 9).reason == .untargeted
         policy.launchFinished(at: 10)
         policy.didResignActive()
-        let afterwards = policy.decide(at: 10.2).reason == .showLibrary
+        let afterwards = policy.decide(at: 10.2).reason == .untargeted
         #expect(!whileLaunching)
         #expect(afterwards)
 
         var foreground = ActivationFocusPolicy()
         foreground.launchFinished(at: 10)
         // 다 켠 직후의 첫 활성화는 켜면서 온 것이다.
-        let launchActivation = foreground.decide(at: 10.05).reason == .showLibrary
+        let launchActivation = foreground.decide(at: 10.05).reason == .untargeted
         // 곧바로 다시 앞으로 가져와도(⌘Tab) 그것은 사용자가 한 것이다.
         foreground.didResignActive()
-        let userActivation = foreground.decide(at: 10.4).reason == .showLibrary
+        let userActivation = foreground.decide(at: 10.4).reason == .untargeted
         #expect(!launchActivation)
         #expect(userActivation)
     }
@@ -104,18 +104,18 @@ import Testing
         var policy = ActivationFocusPolicy()
         policy.launchFinished(at: 10)
 
-        let duringAlert = policy.decide(at: 500, explicitTarget: true).reason == .showLibrary
+        let duringAlert = policy.decide(at: 500, explicitTarget: true).reason == .untargeted
         policy.didResignActive()
-        let afterwards = policy.decide(at: 501, explicitTarget: false).reason == .showLibrary
+        let afterwards = policy.decide(at: 501, explicitTarget: false).reason == .untargeted
         #expect(!duringAlert)
         #expect(afterwards)
 
         // 다 켠 직후에 알림 창과 함께 온 활성화 다음의 활성화는 사용자의 것이다.
         var early = ActivationFocusPolicy()
         early.launchFinished(at: 10)
-        let first = early.decide(at: 10.1, explicitTarget: true).reason == .showLibrary
+        let first = early.decide(at: 10.1, explicitTarget: true).reason == .untargeted
         early.didResignActive()
-        let second = early.decide(at: 10.3).reason == .showLibrary
+        let second = early.decide(at: 10.3).reason == .untargeted
         #expect(!first)
         #expect(second)
     }
@@ -143,9 +143,9 @@ import Testing
         var policy = ActivationFocusPolicy()
         policy.launchFinished(at: 0)
         policy.windowPressedWhileInactive(at: 9.75)
-        let clicked = policy.decide(at: 10).reason == .showLibrary
+        let clicked = policy.decide(at: 10).reason == .untargeted
         policy.didResignActive()
-        let switched = policy.decide(at: 11).reason == .showLibrary
+        let switched = policy.decide(at: 11).reason == .untargeted
         #expect(!clicked)
         #expect(switched)
     }
@@ -157,14 +157,14 @@ import Testing
         _ = policy.decide(at: 5)
         policy.didResignActive()
         let first = policy.decide(at: 10, window: .floatWindow, mouseAge: 6.386, keyAge: 3.886)
-        #expect(first.reason == .showLibrary)
+        #expect(first.reason == .untargeted)
         #expect(ActivationFocusPolicy.waitsForLatePress(window: .floatWindow))
         policy.adoptLatePress()
         let repeated = policy.decide(at: 10.05, window: .floatWindow, mouseAge: 6.4, keyAge: 3.9)
         #expect(repeated.reason == .localPress)
         #expect(repeated.reused)
         policy.didResignActive()
-        #expect(policy.decide(at: 20).reason == .showLibrary)
+        #expect(policy.decide(at: 20).reason == .untargeted)
     }
 
     @Test func onlyAFloatWindowUnderThePointerWaitsForALatePress() {
@@ -182,10 +182,10 @@ import Testing
             _ = policy.decide(at: 0)
             policy.didResignActive()
             let initial = policy.decide(at: 10, history: history, previousLeftScreen: false, window: .floatWindow)
-            #expect(initial.reason == .showLibrary)
+            #expect(initial.reason == .untargeted)
             #expect(policy.finishPassiveReturn(history, previousLeftScreen: false, allowsAnimationWait: true) == nil)
-            #expect(policy.finishPassiveReturn(history, previousLeftScreen: left, allowsAnimationWait: false) == (left ? .appLeft : .showLibrary))
-            #expect(policy.decide(at: 11).reason == (left ? .appLeft : .showLibrary))
+            #expect(policy.finishPassiveReturn(history, previousLeftScreen: left, allowsAnimationWait: false) == (left ? .appLeft : .untargeted))
+            #expect(policy.decide(at: 11).reason == (left ? .appLeft : .untargeted))
         }
         let state = ActivationDecision(launching: false, pendingAge: nil)
         #expect(state.reason(history: history, previousLeftScreen: true, window: .floatWindow) == .appLeft)
@@ -198,8 +198,8 @@ import Testing
     @Test func helperReturnDependsOnEveryAppSinceResigning() {
         typealias Kind = ActivationHistory.AppKind
         let cases: [([Kind], ActivationDecision.Reason)] = [
-            ([.accessory], .helperReturn), ([.prohibited], .helperReturn), ([.regular], .showLibrary),
-            ([.accessory, .regular], .showLibrary), ([.regular, .accessory], .showLibrary), ([], .showLibrary)
+            ([.accessory], .helperReturn), ([.prohibited], .helperReturn), ([.regular], .untargeted),
+            ([.accessory, .regular], .untargeted), ([.regular, .accessory], .untargeted), ([], .untargeted)
         ]
         for (apps, expected) in cases {
             var policy = ActivationFocusPolicy()
@@ -231,10 +231,10 @@ import Testing
         // 창 종류, 왼쪽 누름 경과, 키 누름 경과, 기대 판단.
         let cases: [(Window, TimeInterval, TimeInterval, Reason)] = [
             (.floatWindow, 0, 1, .pointer), (.floatWindow, limit, 1, .pointer),
-            (.floatWindow, limit.nextUp, 1, .showLibrary), (.floatWindow, -1, 1, .showLibrary),
-            (.floatWindow, .infinity, .infinity, .showLibrary), (.floatWindow, .nan, 1, .showLibrary),
-            (.library, 0, 1, .showLibrary), (.external, 0, 1, .showLibrary), (.none, 0, 1, .showLibrary),
-            (.floatWindow, 0.2, 0.1, .showLibrary), (.floatWindow, 0.1, 0.2, .pointer),
+            (.floatWindow, limit.nextUp, 1, .untargeted), (.floatWindow, -1, 1, .untargeted),
+            (.floatWindow, .infinity, .infinity, .untargeted), (.floatWindow, .nan, 1, .untargeted),
+            (.library, 0, 1, .untargeted), (.external, 0, 1, .untargeted), (.none, 0, 1, .untargeted),
+            (.floatWindow, 0.2, 0.1, .untargeted), (.floatWindow, 0.1, 0.2, .pointer),
         ]
         let state = ActivationDecision(launching: false, pendingAge: nil)
         for (window, mouse, key, expected) in cases {
@@ -252,10 +252,10 @@ import Testing
         policy.windowPressedWhileInactive(at: 10)
         #expect(policy.decide(at: 10 + ActivationFocusPolicy.pressLifetime).reason == .localPress)
         policy.didResignActive()
-        #expect(policy.decide(at: 10.5, window: .floatWindow, mouseAge: 0.5, keyAge: 0.1).reason == .showLibrary)
+        #expect(policy.decide(at: 10.5, window: .floatWindow, mouseAge: 0.5, keyAge: 0.1).reason == .untargeted)
         policy.windowPressedWhileInactive(at: 20)
         let expired = (20 + ActivationFocusPolicy.pressLifetime).nextUp
-        #expect(policy.decide(at: expired).reason == .showLibrary)
+        #expect(policy.decide(at: expired).reason == .untargeted)
         #expect(policy.decide(at: expired, window: .floatWindow, mouseAge: 0).reason == .pointer)
     }
 
@@ -272,7 +272,7 @@ import Testing
         let late = policy.decide(at: 12, window: .external, keyAge: 0)
         #expect(late.reason == .localPress && late.reused)
         policy.didResignActive()
-        #expect(policy.decide(at: 12.01).reason == .showLibrary)
+        #expect(policy.decide(at: 12.01).reason == .untargeted)
     }
 
     @Test func explicitAgentActivationSurvivesRepeatedNotification() {
@@ -284,12 +284,12 @@ import Testing
     }
 
     /// 뒤에서 켠 실행(로그인 항목, `open -g`)에는 켜면서 오는 활성화가 없다. 첫 활성화가 사용자의 것이다.
-    @Test func firstActivationLongAfterABackgroundLaunchShowsTheLibrary() {
+    @Test func firstActivationLongAfterABackgroundLaunchUsesWindowState() {
         var policy = ActivationFocusPolicy()
         policy.launchFinished(at: 10)
 
-        let first = policy.decide(at: 10 + ActivationFocusPolicy.launchGrace).reason == .showLibrary
-        let later = policy.decide(at: 500).reason == .showLibrary
+        let first = policy.decide(at: 10 + ActivationFocusPolicy.launchGrace).reason == .untargeted
+        let later = policy.decide(at: 500).reason == .untargeted
         #expect(first)
         #expect(later)
     }

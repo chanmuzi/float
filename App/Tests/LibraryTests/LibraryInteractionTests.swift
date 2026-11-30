@@ -264,6 +264,36 @@ import SpaceIcons
         #expect(f.routes.isEmpty)
     }
 
+    @Test func openStateSurvivesQuitTeardownAndExplicitReopen() throws {
+        let f = try Fixture()
+        defer { try? f.close() }
+        f.coordinator.allowsKeyWindows = false
+        func savedOpenState() throws -> Bool {
+            try LibraryPreferencesStore(location: .isolated(notesDirectory: f.root)).value.wasOpenAtQuit
+        }
+
+        #expect(try !savedOpenState())
+        f.coordinator.show(behindRestoredNotes: true)
+        let window = try #require(f.coordinator.window)
+        #expect(window.isVisible)
+        try f.coordinator.saveOpenStateForNextLaunch()
+        f.coordinator.close()
+        #expect(try savedOpenState())
+
+        try f.coordinator.saveOpenStateForNextLaunch()
+        #expect(try !savedOpenState())
+        f.coordinator.bringForward()
+        #expect(window.isVisible)
+        window.miniaturize(nil)
+        let deadline = Date().addingTimeInterval(3)
+        while !window.isMiniaturized && Date() < deadline { settle() }
+        try #require(window.isMiniaturized)
+        try f.coordinator.saveOpenStateForNextLaunch()
+        #expect(try savedOpenState())
+        f.coordinator.bringForward()
+        #expect(!window.isMiniaturized && window.isVisible)
+    }
+
     @Test func calendarOnlyRowOpensItsEventFromDetail() throws {
         let f = try Fixture(); defer { try? f.close() }
         let now = Date()

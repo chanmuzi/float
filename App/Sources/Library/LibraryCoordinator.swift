@@ -18,7 +18,9 @@ public final class LibraryCoordinator: NSObject, NSWindowDelegate {
         model = LibraryModel(theme: theme, notes: notes, spaces: spaces, windows: windows, preferences: preferences, router: router)
         super.init()
     }
-    public func show() {
+    public func show() { show(behindRestoredNotes: false) }
+
+    package func show(behindRestoredNotes: Bool) {
         model.opened()
         if window == nil {
             let theme = model.theme
@@ -51,17 +53,26 @@ public final class LibraryCoordinator: NSObject, NSWindowDelegate {
             }
             self.window = window
         }
-        orderLibraryFront()
+        if behindRestoredNotes {
+            window?.orderBack(nil)
+        } else {
+            orderLibraryFront()
+        }
         timer?.invalidate()
         // 자정과 리마인더가 지나면 열린 라이브러리의 분류도 갱신한다.
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.refreshCalendar() }
         }
     }
+    /// 종료가 확정된 뒤 AppKit이 창을 정리하기 전에 한 번만 기록한다.
+    package func saveOpenStateForNextLaunch() throws {
+        let isOpen = window.map { $0.isVisible || $0.isMiniaturized } ?? false
+        try model.preferences.update { $0.wasOpenAtQuit = isOpen }
+    }
+
     /// 앱 전환은 사용자가 보고 있던 구획과 선택을 보존한다.
     public func bringForward() {
         if let window, window.isVisible || window.isMiniaturized {
-            if window.isMiniaturized { window.deminiaturize(nil) }
             orderLibraryFront()
         } else {
             show()
@@ -69,6 +80,7 @@ public final class LibraryCoordinator: NSObject, NSWindowDelegate {
     }
 
     private func orderLibraryFront() {
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         if allowsKeyWindows {
             window?.makeKeyAndOrderFront(nil)
             window?.makeMain()

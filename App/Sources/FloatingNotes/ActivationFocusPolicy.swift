@@ -28,10 +28,10 @@ struct ActivationFocusPolicy {
     }
 
     /// 시스템이 앱을 먼저 활성화하고 누름을 나중에 전달하면 활성화 알림 때는 누름 기록이 없다.
-    /// 포인터가 Float 창 위에 있으면 이만큼 기다려 누름이 오는지 본 뒤에 라이브러리를 올린다.
+    /// 포인터가 Float 창 위에 있으면 이만큼 기다려 누름이 오는지 본 뒤에 창 상태를 적용한다.
     static let latePressWait: TimeInterval = 0.25
 
-    /// 근거 없이 활성화됐을 때 라이브러리를 바로 올릴지, 늦게 오는 누름을 기다릴지.
+    /// 근거 없이 활성화됐을 때 창 상태를 바로 적용할지, 늦게 오는 누름을 기다릴지.
     static func waitsForLatePress(window: ActivationDecision.WindowKind) -> Bool {
         window == .floatWindow
     }
@@ -39,6 +39,11 @@ struct ActivationFocusPolicy {
     /// 활성화 뒤에 그 창의 누름이 확인됐다. 같은 활성화의 다음 알림도 이 판단을 따른다.
     mutating func adoptLatePress() {
         activeReason = .localPress
+    }
+
+    /// 재열기가 창을 정한 뒤 같은 활성화의 알림이 다른 창에 키를 돌려주지 않게 한다.
+    mutating func didHandleReopen() {
+        activeReason = .reopen
     }
 
     /// 최소화 중인 창은 첫 검사에도 남을 수 있다. 두 번째 검사까지 창이 남으면 일반 앱 전환이다.
@@ -79,7 +84,7 @@ struct ActivationFocusPolicy {
         let reason = evidence.reason(history: hasResignedActive ? history : .init(), previousLeftScreen: previousLeftScreen, explicitTarget: explicitTarget, carbonWindow: carbon == .clickedWindow || appKit == .clickedWindow,
                                      window: window, mouseAge: mouseAge, keyAge: keyAge)
         let reused = reason == .localPress && pressAlreadyUsed
-        if reason != .showLibrary && reason != .appLeft {
+        if reason != .untargeted && reason != .appLeft {
             activeReason = reason
             if recentPress { pressAlreadyUsed = true }
         }
@@ -106,7 +111,7 @@ struct ActivationHistory {
 
 struct ActivationDecision {
     enum WindowKind: String { case none, external, library, floatWindow }
-    enum Reason: String { case launch, explicitTarget, carbonWindow, localPress, pointer, helperReturn, appLeft, showLibrary }
+    enum Reason: String { case launch, explicitTarget, carbonWindow, localPress, pointer, helperReturn, appLeft, untargeted, reopen }
 
     let launching: Bool
     let pendingAge: TimeInterval?
@@ -124,6 +129,6 @@ struct ActivationDecision {
         if window == .floatWindow, recent.contains(mouseAge), mouseAge <= keyAge { return .pointer }
         if history.previous == .regular && previousLeftScreen { return .appLeft }
         if history.returnedFromHelper { return .helperReturn }
-        return .showLibrary
+        return .untargeted
     }
 }

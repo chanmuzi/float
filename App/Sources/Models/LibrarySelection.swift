@@ -47,6 +47,7 @@ public struct LibraryPreferences: Codable, Equatable, Sendable {
         visibleViews = viewOrder.filter(Set(visibleViews).contains)
     }
 
+    public var wasOpenAtQuit = false
     public var lastSelection: LibrarySelection = .today
     public var pinnedIcons: [SpaceIcon] = []
     public var recentIcons: [SpaceIcon] = []
@@ -69,6 +70,7 @@ public struct LibraryPreferences: Codable, Equatable, Sendable {
             let legacy = try decoder.container(keyedBy: LegacyKey.self)
             opensLastSelection = try legacy.decodeIfPresent(LibrarySelection.self, forKey: .openingView) == nil
         }
+        wasOpenAtQuit = try container.decodeIfPresent(Bool.self, forKey: .wasOpenAtQuit) ?? false
         lastSelection = try container.decodeIfPresent(LibrarySelection.self, forKey: .lastSelection) ?? lastSelection
         pinnedIcons = try container.decodeIfPresent([SpaceIcon].self, forKey: .pinnedIcons) ?? pinnedIcons
         recentIcons = try container.decodeIfPresent([SpaceIcon].self, forKey: .recentIcons) ?? recentIcons

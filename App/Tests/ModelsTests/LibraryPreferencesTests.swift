@@ -7,7 +7,7 @@ import Testing
         #expect(try JSONDecoder().decode(LibraryPreferences.self, from: Data("{}".utf8)) == LibraryPreferences())
     }
 
-    @Test(arguments: ["visibleViews", "opensLastSelection", "lastSelection", "pinnedIcons", "recentIcons", "images"])
+    @Test(arguments: ["visibleViews", "opensLastSelection", "lastSelection", "pinnedIcons", "recentIcons", "images", "wasOpenAtQuit"])
     func missingKeyDefaultsWithoutDiscardingOtherValues(key: String) throws {
         var saved = LibraryPreferences()
         saved.setVisible(.today, false)
@@ -17,6 +17,7 @@ import Testing
         saved.lastSelection = .trash
         saved.pinnedIcons = [.emoji("🏠")]
         saved.recentIcons = [.customSymbol(name: "star", hex: "#125678")]
+        saved.wasOpenAtQuit = true
         saved.images = ["custom.gif"]
         var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
         object.removeValue(forKey: key)
@@ -29,6 +30,7 @@ import Testing
         case "lastSelection": expected.lastSelection = defaults.lastSelection
         case "pinnedIcons": expected.pinnedIcons = defaults.pinnedIcons
         case "recentIcons": expected.recentIcons = defaults.recentIcons
+        case "wasOpenAtQuit": expected.wasOpenAtQuit = false
         case "images": expected.images = defaults.images
         default: Issue.record("알 수 없는 설정 키: \(key)")
         }

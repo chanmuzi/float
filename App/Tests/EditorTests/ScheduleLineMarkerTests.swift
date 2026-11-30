@@ -10,7 +10,7 @@ import Theme
         ScheduleLineMarker.markers(in: note, now: now.addingTimeInterval(seconds), options: .init(), calendar: .current)
     }
 
-    @Test func activeSourcesGroupByLineAndUseEarliestLead() throws {
+    @Test func activeSourcesGroupByLineAndKeepOverdueRemindersInWarn() throws {
         let source = InlineScheduleSource(line: 0, text: "약속")
         let reminder = ScheduleItem(start: now.addingTimeInterval(1200), imminentLeadMinutes: .ten, inlineSource: source)
         var event = reminder
@@ -20,9 +20,9 @@ import Theme
         var note = Note(id: .make(), body: "약속", schedules: [event, reminder], created: now, modified: now)
         #expect(markers(note).count == 1)
         #expect(markers(note)[0]?.selectedID == nil)
-        #expect(markers(note)[0]?.isImminent == false)
-        #expect(markers(note, after: 600)[0]?.isImminent == true)
-        #expect(markers(note, after: 1200)[0]?.isImminent == false)
+        #expect(markers(note)[0]?.isWarning == false)
+        #expect(markers(note, after: 600)[0]?.isWarning == true)
+        #expect(markers(note, after: 1200)[0]?.isWarning == true)
         note.schedules[1].isCompleted = true
         #expect(markers(note)[0]?.selectedID == event.id)
         note.body = "새 줄\n약속"
@@ -35,6 +35,18 @@ import Theme
             note.schedules = [stale]
             #expect(markers(note).isEmpty)
         }
+    }
+
+    @Test func laterWarningControlsTheDotAndItsLabel() {
+        let source = InlineScheduleSource(line: 0, text: "약속")
+        let ended = ScheduleItem(start: now.addingTimeInterval(-7200), end: now.addingTimeInterval(-3600), inlineSource: source)
+        var note = Note(id: .make(), body: "약속", schedules: [ended], created: now, modified: now)
+        #expect(markers(note)[0]?.isWarning == false)
+        note.schedules.append(ScheduleItem(start: now.addingTimeInterval(-600), inlineSource: source))
+        #expect(markers(note)[0]?.isWarning == true)
+        #expect(markers(note)[0]?.label.contains("지남") == true)
+        note.schedules[1].isCompleted = true
+        #expect(markers(note)[0]?.isWarning == false)
     }
 
     @Test func firstFragmentKeepsItsButtonSelectionAndFolding() throws {

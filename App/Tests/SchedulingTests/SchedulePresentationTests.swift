@@ -27,5 +27,11 @@ import Theme
         let item = ScheduleItem(start: calendar.startOfDay(for: now), isDateOnly: true)
         let value = ReminderPresentation(item: item, now: now, options: .init(), calendar: calendar)
         #expect(value.text == "오늘" && value.status == .scheduled)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: item.start)!
+        let overdue = ReminderPresentation(item: item, now: tomorrow, options: .init(reminder: .relative), calendar: calendar)
+        #expect(overdue.color == .warn && overdue.accessibilityLabel == "리마인더 지남")
+        let event = ScheduleItem(start: item.start, end: tomorrow, isDateOnly: true)
+        #expect(ReminderPresentation(item: event, now: now, options: .init(), calendar: calendar).status == .ongoing)
+        #expect(ReminderPresentation(item: event, now: tomorrow, options: .init(), calendar: calendar).color == .text2)
     }
 }

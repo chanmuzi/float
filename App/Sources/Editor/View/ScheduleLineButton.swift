@@ -40,7 +40,7 @@ final class ScheduleLineButton: NSButton {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
     override func draw(_ dirtyRect: NSRect) {
         let diameter = theme.component(.noticeDot)
-        theme.nsColor(marker.isImminent ? .warn : .text3).setFill()
+        theme.nsColor(marker.isWarning ? .warn : .text3).setFill()
         NSBezierPath(ovalIn: CGRect(x: bounds.midX - diameter / 2, y: bounds.midY - diameter / 2,
                                     width: diameter, height: diameter)).fill()
     }

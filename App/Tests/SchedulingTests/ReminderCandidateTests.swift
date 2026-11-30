@@ -51,6 +51,18 @@ import Scheduling
         }
     }
 
+    @Test func listTimeWarnsUntilAnActionableItemIsCompleted() throws {
+        try fixture { model, _, _ in
+            var item = ScheduleItem(start: now.addingTimeInterval(-600), end: now)
+            #expect(model.presentation(item).color == .text2)
+            item.todo = TodoAnchor(line: 0, text: "회의")
+            #expect(model.presentation(item).accessibilityLabel.hasSuffix("지남"))
+            #expect(model.presentation(item).color == .warn)
+            item.isCompleted = true
+            #expect(model.presentation(item).color == .text2)
+        }
+    }
+
     @Test func imminentMenuShowsTheCurrentDefaultAndSavesTheSelectedValue() throws {
         try fixture { model, store, id in
             let item = ScheduleItem(start: now)

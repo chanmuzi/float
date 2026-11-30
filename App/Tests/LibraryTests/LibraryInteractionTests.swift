@@ -526,6 +526,10 @@ import SpaceIcons
         let reminder = cal.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 15))!
         let note = try f.notes.create(NoteDraft(title: "일정", reminder: reminder))
         f.model.refresh(now: now, calendar: cal)
+        let event = ScheduleItem(start: now.addingTimeInterval(-600), end: now.addingTimeInterval(600))
+        let row = UpcomingRow.note(note, event)
+        #expect(row.presentation(f.model).color == .warn)
+        #expect(row.presentation(f.model).accessibilityLabel.hasSuffix("진행 중"))
         #expect(f.model.reminderPresentation(for: note)?.text == "내일 오후 3:00")
         for mode in [NoteDisplayOptions.ReminderDisplay.time, .relative, .iconOnly] {
             f.model.displayOptions.reminder = mode

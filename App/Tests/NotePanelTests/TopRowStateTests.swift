@@ -42,12 +42,26 @@ import Theme
         #expect(hovered.pin == .init(symbolName: "pin.fill", alpha: 1, color: .text2, isOn: true))
     }
 
-    @Test func focusDarkensOnlyTheTitle() {
+    @Test func focusDarkensTheTitleAndKeepsHoverControlsHidden() {
         let focused = state(note(), focused: true)
         #expect(focused.titleColor == .text)
         #expect(focused.hoverControlsAlpha == 0)
-        #expect(focused.pin == .init(symbolName: "pin.fill", alpha: 1, color: .text3, isOn: true))
         #expect(state(note(), pinned: false, focused: true).pin.alpha == 0)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func persistentIconColors(hovered: Bool, focused: Bool) {
+        let expected: ColorToken = hovered || focused ? .text2 : .text3
+        let upcoming = state(note(reminder: now.addingTimeInterval(3600)), hovered: hovered, focused: focused)
+        #expect(upcoming.pin == .init(symbolName: "pin.fill", alpha: 1, color: expected, isOn: true))
+        #expect(upcoming.clockColor == expected)
+        let past = state(note(reminder: now.addingTimeInterval(-60)), hovered: hovered, focused: focused)
+        #expect(past.clockColor == .warn)
+        var ended = note()
+        ended.schedules = [ScheduleItem(start: now.addingTimeInterval(-300), end: now)]
+        #expect(state(ended, hovered: hovered, focused: focused).clockColor == expected)
+        let imminent = state(note(reminder: now.addingTimeInterval(300)), hovered: hovered, focused: focused)
+        #expect(imminent.clockColor == .warn)
     }
 
     @Test func unpinnedPinAppearsOnlyOnHover() {
@@ -89,10 +103,11 @@ import Theme
         let active = state(sample)
         let first = ReminderPresentation(reminder: now.addingTimeInterval(3600), now: now, options: .init(),
                                          calendar: Calendar(identifier: .gregorian))
-        #expect(active.clockLabel == first.accessibilityLabel + " +1")
+        #expect(active.clockLabel == first.accessibilityLabel + " +1 지남 1건")
+        #expect(active.clockColor == .warn)
         sample.schedules.removeAll { $0.start > now }
-        #expect(state(sample).clockLabel == "이 노트의 일정 1건")
-        #expect(state(sample).clockColor == .text3)
+        #expect(state(sample).clockLabel == "이 노트의 일정 1건 지남 1건")
+        #expect(state(sample).clockColor == .warn)
         sample.schedules[0].isCompleted = true
         #expect(!state(sample).hasSchedules)
         sample.schedules[0].isCompleted = false

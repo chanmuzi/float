@@ -27,6 +27,12 @@ extension UpcomingRow {
         }
         return item.isDateOnly ? label : label + " " + ReminderPresentation.clock(start, format: .twentyFourHour, calendar: calendar)
     }
+
+    func presentation(_ model: LibraryModel) -> ReminderPresentation {
+        var options = model.displayOptions
+        options.reminder = .time
+        return ReminderPresentation(item: item, now: model.index.now, options: options, calendar: model.index.calendar)
+    }
 }
 
 private extension UpcomingRow {
@@ -41,12 +47,6 @@ private extension UpcomingRow {
         case .note: model.markerDestination(for: item)
         case .calendar(let event): event.destination
         }
-    }
-
-    func presentation(_ model: LibraryModel) -> ReminderPresentation {
-        var options = model.displayOptions
-        options.reminder = .time
-        return ReminderPresentation(item: item, now: model.index.now, options: options, calendar: model.index.calendar)
     }
 
     func color(_ model: LibraryModel) -> Color {
@@ -75,7 +75,7 @@ struct UpcomingButton: View {
                 Text(entry.sidebarTime(now: model.index.now, calendar: model.index.calendar, clock: model.displayOptions.clock))
                     .lineLimit(1).font(theme.libraryNumberFont)
                     .frame(maxWidth: theme.component(.libraryUpcomingTimeWidth), alignment: .trailing).fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(theme.libraryColor(presentation.status == .imminent ? .warn : selected ? .text2 : .text3))
+                    .foregroundStyle(theme.libraryColor(presentation.status.isWarning ? .warn : selected ? .text2 : .text3))
                     .accessibilityLabel(presentation.accessibilityLabel).layoutPriority(1)
             }.padding(.horizontal, theme.space(.sp2)).frame(height: theme.component(.rowHeight))
                 .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
@@ -104,7 +104,7 @@ struct UpcomingDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(entry.title).font(theme.font(.title)).lineLimit(1)
             Text(presentation.text ?? "").font(theme.libraryNumberFont)
-                .foregroundStyle(theme.libraryColor(presentation.status == .imminent ? .warn : .text2))
+                .foregroundStyle(theme.libraryColor(presentation.color))
                 .accessibilityLabel(presentation.accessibilityLabel).padding(.top, theme.space(.sp1))
             if let destination = entry.destination(model) {
                 HStack(spacing: gap) {

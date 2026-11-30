@@ -64,6 +64,31 @@ import Theme
         #expect(shown.textStyle == .ui)
     }
 
+    @Test func eventRefreshesAtLeadStartAndEnd() {
+        let start = date(16, 15), end = date(16, 16)
+        var item = ScheduleItem(start: start, end: end)
+        func next(_ now: Date) -> Date? {
+            ReminderPresentation.nextRefresh(item: item, now: now, options: .init(), calendar: calendar)
+        }
+        func shown(_ now: Date) -> ReminderPresentation {
+            ReminderPresentation(item: item, now: now, options: .init(), calendar: calendar)
+        }
+        let lead = date(16, 14, 30)
+        #expect(next(lead.addingTimeInterval(-1)) == lead)
+        #expect(shown(lead.addingTimeInterval(-1)).color == .text2)
+        #expect(shown(lead).textStyle == .uiStrong && next(lead) == start)
+        #expect(shown(start).status == .ongoing && shown(start).color == .warn)
+        #expect(shown(start).textStyle == .ui && next(start) == end)
+        #expect(shown(end).color == .text2 && !shown(end).accessibilityLabel.contains("지남"))
+        item.todo = TodoAnchor(line: 0, text: "회의")
+        #expect(shown(end).color == .warn && shown(end).accessibilityLabel.hasSuffix("지남"))
+        item.isCompleted = true
+        #expect(shown(end).color == .text2 && next(end) == nil)
+        item.isCompleted = false
+        item.isDeleted = true
+        #expect(shown(start).color == .text2 && next(start) == nil)
+    }
+
     @Test func otherDaysGetADayPrefix() {
         let now = date(16, 9)
         #expect(presentation(date(17, 10), now: now).text == "내일 오전 10:00")

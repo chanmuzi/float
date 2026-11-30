@@ -44,6 +44,20 @@ import Theme
 
     // MARK: - 크기와 상태 조합
 
+    @Test func clockRefreshesWhenAnOngoingEventEnds() async throws {
+        let coordinator = try fixture.makeCoordinator()
+        defer { fixture.cleanUp(coordinator) }
+        let note = try fixture.notes.create(NoteDraft(title: "진행 중인 일정"))
+        let now = Date()
+        _ = try fixture.notes.update(note.id) {
+            $0.schedules = [ScheduleItem(start: now.addingTimeInterval(-60), end: now.addingTimeInterval(1))]
+        }
+        try coordinator.open(note.id, focus: false)
+        let clock = try #require(coordinator.controllers[note.id]?.root.topRow.reminderAnchor)
+        #expect(clock.toolTip?.contains("진행 중") == true)
+        #expect(await fixture.wait { clock.toolTip == "이 노트의 일정 1건" })
+    }
+
     @Test func focusAppearanceUpdatesTheTitleWithoutTakingKey() throws {
         let coordinator = try fixture.makeCoordinator()
         defer { fixture.cleanUp(coordinator) }

@@ -86,6 +86,8 @@ struct LibrarySidebar: View {
                 let upcoming = model.index.upcoming
                 let collapsedLimit = 5
                 if !upcoming.isEmpty {
+                    let next = ReminderPresentation.nextRefresh(items: upcoming.map(\.item), now: model.index.now,
+                                                                options: model.displayOptions, calendar: model.index.calendar)
                     VStack(spacing: theme.component(.librarySidebarRowGap)) {
                         sectionHeader("다가오는 일정")
                         ForEach(upcoming.prefix(model.showAllUpcoming ? upcoming.count : collapsedLimit)) { entry in
@@ -98,7 +100,7 @@ struct LibrarySidebar: View {
                             }
                             .padding(.trailing, theme.space(.sp2)).frame(maxWidth: .infinity, alignment: .trailing)
                         }
-                    }
+                    }.onScheduleRefresh(at: next) { model.refresh() }
                 }
             }.padding(.horizontal, theme.component(.librarySidebarInset))
         }

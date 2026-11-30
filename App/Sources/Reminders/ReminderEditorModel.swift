@@ -243,8 +243,8 @@ public final class ReminderEditorModel {
             if selectedID == id { completed = item.isCompleted }
         } catch { self.error = error.localizedDescription }
     }
-    public func presentation(_ item: ScheduleItem) -> ReminderPresentation {
-        ReminderPresentation(item: item, now: now(), options: displayOptions, calendar: calendar)
+    public func presentation(_ item: ScheduleItem, at date: Date? = nil) -> ReminderPresentation {
+        ReminderPresentation(item: item, now: date ?? now(), options: displayOptions, calendar: calendar)
     }
     public func destinationForItem(_ item: ScheduleItem) -> ScheduleDestination? {
         _ = metadataRevision

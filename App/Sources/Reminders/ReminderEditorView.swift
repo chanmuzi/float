@@ -9,6 +9,7 @@ struct ReminderEditorView: View {
     let close: () -> Void
     @State private var hoverID: String?
     @State private var completionHoverID: String?
+    @State private var lastRefresh = Date.distantPast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,13 +20,16 @@ struct ReminderEditorView: View {
                     .foregroundStyle(theme.color(.text3)).padding(.horizontal, theme.space(.sp2))
                     .frame(height: theme.shape(.chromeHeight))
                 let items = model.listItems
+                let now = max(lastRefresh, model.now())
+                let next = ReminderPresentation.nextRefresh(items: items, now: now, options: model.displayOptions, calendar: model.calendar)
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(items) { item in
-                            row(item)
+                            row(item, at: now)
                         }
                     }
                 }.frame(height: min(CGFloat(items.count) * theme.component(.scheduleRowHeight), theme.component(.scheduleListMaxHeight)))
+                    .onScheduleRefresh(at: next) { lastRefresh = model.now() }
             }
             if let error = model.error { Text(error).font(theme.font(.rowSub)).foregroundStyle(theme.color(.warn)) }
         }.padding(theme.space(.sp1))
@@ -39,10 +43,11 @@ struct ReminderEditorView: View {
             .onExitCommand { if model.datePicker != nil { model.datePicker = nil } else { close() } }
     }
 
-    private func row(_ item: ScheduleItem) -> some View {
+    private func row(_ item: ScheduleItem, at now: Date) -> some View {
         let destination = model.destinationForItem(item)
         let title = item.title.isEmpty ? (item.kind == .event ? "일정" : "리마인더") : item.title
         let size = theme.component(.noteTopButtonSize)
+        let presentation = model.presentation(item, at: now)
         return HStack(spacing: theme.component(.scheduleInset) - (size - theme.component(.iconLarge)) / 2) {
             if item.kind == .reminder {
                 let hovered = completionHovered(item.id)
@@ -67,8 +72,9 @@ struct ReminderEditorView: View {
                         Text(title).font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
                             .strikethrough(item.isCompleted)
                             .foregroundStyle(theme.color(item.isCompleted ? .text3 : .text))
-                        Text(model.presentation(item).text ?? "")
-                            .font(theme.font(.scheduleTime).monospacedDigit()).foregroundStyle(theme.color(.text2))
+                        Text(presentation.text ?? "")
+                            .font(theme.font(.scheduleTime).monospacedDigit()).foregroundStyle(theme.color(presentation.color))
+                            .accessibilityLabel(presentation.accessibilityLabel)
                     }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     if let destination {
                         Text(destination.name).font(theme.font(.librarySection))

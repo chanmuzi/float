@@ -195,8 +195,9 @@ final class NoteWindowController: NSObject {
     // MARK: - 상단 줄
 
     func refreshChrome(animated: Bool) {
-        refreshScheduleMarkers()
-        refreshTopRow(animated: animated)
+        let now = Date()
+        refreshScheduleMarkers(at: now)
+        refreshTopRow(animated: animated, at: now)
         if let textView = editor.view as? NSTextView {
             TextInputPolicy.applyNoteStyle(to: textView, theme: environment.theme,
                                            underline: environment.options().underlineMarkedText, selection: .editorSelection)
@@ -204,10 +205,10 @@ final class NoteWindowController: NSObject {
         refreshFormatBar(animated: animated)
         editor.setNotePalette(note.colorID?.rawValue)
         root.background.setPalette(note.colorID?.rawValue, animated: animated)
-        scheduleReminderRefresh()
+        scheduleReminderRefresh(at: now)
     }
 
-    func refreshTopRow(animated: Bool) {
+    func refreshTopRow(animated: Bool, at now: Date = Date()) {
         let state = TopRowState(
             note: note,
             isPinned: isPinned,
@@ -216,7 +217,7 @@ final class NoteWindowController: NSObject {
             isEditingTitle: root.topRow.isEditingTitle,
             problem: problem,
             options: environment.options(),
-            now: Date(),
+            now: now,
             calendar: .current
         )
         root.topRow.allowsAgent = environment.options().showsNoteAgent
@@ -226,9 +227,9 @@ final class NoteWindowController: NSObject {
         panel.title = state.title
     }
 
-    private func refreshScheduleMarkers() {
+    private func refreshScheduleMarkers(at now: Date = Date()) {
         (editor as? any ScheduleLineDisplaying)?.setScheduleMarkers(
-            ScheduleLineMarker.markers(in: note, now: Date(), options: environment.options(), calendar: .current)
+            ScheduleLineMarker.markers(in: note, now: now, options: environment.options(), calendar: .current)
         )
     }
 
@@ -255,16 +256,13 @@ final class NoteWindowController: NSObject {
         applyContentHeight(animated: false)
     }
 
-    /// 리마인더 표시가 달라지는 때(임박, 지남, 날짜 바뀜)에 다시 그린다.
-    private func scheduleReminderRefresh() {
+    /// 임박 진입, 시작, 종료, 날짜가 바뀌는 시각에 점과 시계를 함께 갱신한다.
+    private func scheduleReminderRefresh(at now: Date) {
         reminderRefresh?.cancel()
         reminderRefresh = nil
-        let now = Date()
-        let next = note.schedules.filter { $0.isUpcoming(at: now) }.compactMap {
-            ReminderPresentation.nextRefresh(item: $0, now: now, options: environment.options(), calendar: .current)
-        }.min()
+        let next = ReminderPresentation.nextRefresh(items: note.schedules, now: now, options: environment.options(), calendar: .current)
         guard let next else { return }
-        let delay = next.timeIntervalSince(now)
+        let delay = max(0, next.timeIntervalSinceNow)
         reminderRefresh = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }

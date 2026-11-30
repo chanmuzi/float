@@ -4,7 +4,18 @@ import Models
 /// 상단 줄의 리마인더 표시(spec 5.2, 규칙 13: 한 번에 한 가지 정보만).
 public struct ReminderPresentation: Hashable, Sendable {
     public enum Status: Hashable, Sendable {
-        case scheduled, imminent, overdue
+        case scheduled, imminent, ongoing, overdue, ended, inactive
+
+        public var isWarning: Bool { self == .imminent || self == .ongoing || self == .overdue }
+
+        package var label: String {
+            switch self {
+            case .imminent: "임박"
+            case .ongoing: "진행 중"
+            case .overdue: "지남"
+            default: ""
+            }
+        }
     }
 
     public let status: Status
@@ -22,13 +33,12 @@ public struct ReminderPresentation: Hashable, Sendable {
         isEvent = item.kind == .event
         syncFailed = item.syncError != nil
         isDateOnly = item.isDateOnly
-        status = item.isDateOnly
-            ? (calendar.startOfDay(for: item.start) < calendar.startOfDay(for: now) ? .overdue : .scheduled)
-            : Self.status(reminder: item.start, now: now, leadTime: item.imminentLeadMinutes?.seconds ?? options.imminentLeadTime)
+        status = Self.status(item: item, now: now, options: options, calendar: calendar)
         if options.reminder == .iconOnly { text = nil }
         else if options.reminder == .relative {
-            text = item.isDateOnly && calendar.isDate(item.start, inSameDayAs: now)
-                ? "오늘" : Self.relative(reminder: item.start, now: now, calendar: calendar)
+            if status == .ongoing { text = status.label }
+            else if item.isDateOnly && calendar.isDate(item.start, inSameDayAs: now) { text = "오늘" }
+            else { text = Self.relative(reminder: item.start, now: now, calendar: calendar) }
         } else if item.isDateOnly {
             let first = Self.dayLabel(item.start, now: now, calendar: calendar, format: options.dateFormat)
             if let end = item.end {
@@ -76,14 +86,13 @@ public struct ReminderPresentation: Hashable, Sendable {
     }
     public var accessibilityLabel: String { accessibilityLabel(title: "") }
     public func accessibilityLabel(title: String) -> String {
-        [isEvent ? "일정" : "리마인더", title, text ?? "", status == .imminent ? "임박" : "",
+        [isEvent ? "일정" : "리마인더", title, text ?? "", text == status.label ? "" : status.label,
          syncFailed ? "연동 실패, 앱에 저장됨" : ""].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// 임박만 종, 나머지는 시계(spec 18.2).
     public var symbolName: String { isEvent ? "calendar" : (status == .imminent ? "bell" : "clock") }
-    /// 예정은 상단 줄의 보조 글자색, 임박과 지남은 `warn`.
-    public var color: ColorToken { status == .scheduled ? .text2 : .warn }
+    public var color: ColorToken { status.isWarning ? .warn : .text2 }
     /// 임박만 굵게. 세 상태의 글자 폭은 같다(고정폭 글꼴).
     public var textStyle: TextStyle { status == .imminent ? .uiStrong : .ui }
     public var isRinging: Bool { status == .imminent && !isEvent }
@@ -91,6 +100,17 @@ public struct ReminderPresentation: Hashable, Sendable {
     public static func status(reminder: Date, now: Date, leadTime: TimeInterval) -> Status {
         if now >= reminder { return .overdue }
         return reminder.timeIntervalSince(now) <= leadTime ? .imminent : .scheduled
+    }
+
+    package static func status(item: ScheduleItem, now: Date, options: NoteDisplayOptions, calendar: Calendar) -> Status {
+        guard !item.isCompleted && !item.isDeleted else { return .inactive }
+        let start = item.isDateOnly ? calendar.startOfDay(for: item.start) : item.start
+        if let end = item.end, now >= start {
+            if now < end { return .ongoing }
+            return item.todo == nil ? .ended : .overdue
+        }
+        if item.isDateOnly { return start < calendar.startOfDay(for: now) ? .overdue : .scheduled }
+        return status(reminder: start, now: now, leadTime: item.imminentLeadMinutes?.seconds ?? options.imminentLeadTime)
     }
 
     /// 표시가 달라지는 다음 시각. 그때 다시 그린다.
@@ -103,14 +123,15 @@ public struct ReminderPresentation: Hashable, Sendable {
     public static func nextRefresh(
         item: ScheduleItem, now: Date, options: NoteDisplayOptions, calendar: Calendar
     ) -> Date? {
-        if item.isDateOnly { return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) }
+        guard !item.isCompleted && !item.isDeleted else { return nil }
         let reminder = item.start
         let leadTime = item.imminentLeadMinutes?.seconds ?? options.imminentLeadTime
-        var candidates = [reminder.addingTimeInterval(-leadTime), reminder]
+        var candidates = item.isDateOnly ? [] : [reminder.addingTimeInterval(-leadTime), reminder]
+        if let end = item.end { candidates.append(end) }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
             candidates.append(tomorrow)
         }
-        if options.reminder == .relative, reminder > now {
+        if !item.isDateOnly, options.reminder == .relative, reminder > now {
             let intoMinute = reminder.timeIntervalSince(now).truncatingRemainder(dividingBy: 60)
             candidates.append(now.addingTimeInterval(intoMinute > 0 ? intoMinute : 60))
         }

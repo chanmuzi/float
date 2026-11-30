@@ -2,11 +2,11 @@ import Foundation
 import Models
 import MarkdownSyntax
 
-/// 같은 본문 줄의 활성 예정은 가장 이른 항목의 모습으로 한 번만 표시한다.
+/// 같은 줄의 활성 예정을 점 하나로 묶고 각 예정의 이름과 상태를 읽어 준다.
 package struct ScheduleLineMarker: Equatable {
     package let text: String
     package let selectedID: String?
-    package let isImminent: Bool
+    package let isWarning: Bool
     package let label: String
 
     package static func markers(in note: Note, now: Date, options: NoteDisplayOptions,
@@ -21,10 +21,13 @@ package struct ScheduleLineMarker: Equatable {
         var timeOptions = options
         timeOptions.reminder = .time
         return Dictionary(grouping: valid, by: { $0.inlineSource!.line! }).mapValues { group in
-            let first = group.min { ($0.start, $0.id) < ($1.start, $1.id) }!
-            let display = ReminderPresentation(item: first, now: now, options: timeOptions, calendar: calendar)
+            let first = group[0]
+            let displays = group.sorted { ($0.start, $0.id) < ($1.start, $1.id) }.map { item in
+                let display = ReminderPresentation(item: item, now: now, options: timeOptions, calendar: calendar)
+                return (status: display.status, label: display.accessibilityLabel(title: item.title))
+            }
             return Self(text: first.inlineSource!.text, selectedID: group.count == 1 ? first.id : nil,
-                        isImminent: display.status == .imminent, label: display.accessibilityLabel(title: first.title))
+                        isWarning: displays.contains { $0.status.isWarning }, label: displays.map(\.label).joined(separator: ", "))
         }
     }
 }

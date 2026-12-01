@@ -15,7 +15,7 @@ import Testing
         ) { chosen.append($0) }
 
         #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == [
-            "새 노트", "리마인더 설정", "스페이스 옮기기", "항상 위에 고정 해제", "노트 색", "노트 찾기", "라이브러리", "서식 막대 보이기", "창 닫기",
+            "새 노트", "리마인더 설정", "스페이스 옮기기", "항상 위에 고정 해제", "기본 크기로", "노트 색", "노트 찾기", "라이브러리", "서식 막대 보이기", "창 닫기",
             "보관함으로", "휴지통으로 보내기",
         ])
         #expect(menu.items.filter { !$0.isSeparatorItem && !$0.isEnabled }.map(\.title) == [

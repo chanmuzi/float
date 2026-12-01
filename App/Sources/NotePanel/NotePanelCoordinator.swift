@@ -156,6 +156,15 @@ public final class NotePanelCoordinator {
         }
     }
 
+    /// 다른 데스크톱의 비고정 창을 명시적으로 열 때만 현재 데스크톱으로 가져온다(D-367).
+    package func openOnCurrentDesktop(_ id: NoteID, activate: () -> Void) throws {
+        let movingPanel = controllers[id].flatMap { $0.isPinned ? nil : $0.panel }
+        movingPanel?.collectionBehavior.insert(.moveToActiveSpace)
+        defer { movingPanel?.collectionBehavior.remove(.moveToActiveSpace) }
+        try open(id)
+        activate()
+    }
+
     /// 노트 창을 띄운다. 이미 떠 있으면 앞으로 가져온다.
     /// - Parameters:
     ///   - nextTo: 처음 띄우는 노트를 이 노트 옆에 둔다. 없으면 지금 쓰는 노트 옆, 그것도 없으면 화면 오른쪽 위.
@@ -335,14 +344,18 @@ public final class NotePanelCoordinator {
     /// - Returns: 돌려주었으면 참. 그 노트가 떠 있지 않거나 숨겨져 있으면 아무것도 하지 않고 거짓.
     @discardableResult
     public func returnKey(to id: NoteID) -> Bool {
-        guard !areNotesHidden, let controller = controllers[id], controller.panel.isVisible else { return false }
+        guard !areNotesHidden, let controller = controllers[id], controller.panel.isVisible,
+              controller.panel.isOnActiveSpace else { return false }
         controller.takeKey()
         return true
     }
 
     /// 맨 앞에 있는 노트: 키 창인 노트, 없으면 보이는 노트 가운데 가장 앞에 겹친 것.
     public var frontmostNoteID: NoteID? {
-        keyNoteID ?? recorder.backToFront(order).last { controllers[$0]?.panel.isVisible == true }
+        keyNoteID ?? recorder.backToFront(order).last { id in
+            guard let panel = controllers[id]?.panel else { return false }
+            return panel.isVisible && panel.isOnActiveSpace
+        }
     }
 
     /// 그 노트의 창. 다른 화면을 그 노트에 붙여 띄울 때 쓴다(노트 찾기). 떠 있지 않으면 `nil`.
@@ -381,6 +394,10 @@ public final class NotePanelCoordinator {
     public func snapshot(of id: NoteID) -> NoteWindowSnapshot? {
         controllers[id]?.snapshot
     }
+
+    package func canResetSize(for id: NoteID) -> Bool { controllers[id]?.canResetSize == true }
+
+    package func resetSize(for id: NoteID) { controllers[id]?.resetSize() }
 
     public func setPinned(_ pinned: Bool, for id: NoteID) {
         controllers[id]?.setPinned(pinned)

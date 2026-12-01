@@ -26,7 +26,7 @@ import Theme
         var chosen: [MoreMenuAction] = []
         let menu = NoteMenuBuilder(style: style).moreMenu(isPinned: true, selectedPaletteID: nil) { chosen.append($0) }
         let rows = menu.items.compactMap { $0.view as? PickerMenuRow }
-        #expect(rows.count == 10)
+        #expect(rows.count == 11)
         for row in rows {
             row.layoutSubtreeIfNeeded()
             for x in stride(from: 1.0, through: row.bounds.width - 1, by: 7) {
@@ -39,7 +39,7 @@ import Theme
             #expect(chosen.count == before + 1, "\(row)")
         }
         #expect(chosen == [
-            .newNote, .setReminder, .moveToSpace, .togglePin, .findNote, .openLibrary, .toggleFormatBar, .closeWindow, .toggleArchive, .moveToTrash,
+            .newNote, .setReminder, .moveToSpace, .togglePin, .resetSize, .findNote, .openLibrary, .toggleFormatBar, .closeWindow, .toggleArchive, .moveToTrash,
         ])
     }
 

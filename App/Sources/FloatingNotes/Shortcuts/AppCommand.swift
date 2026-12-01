@@ -16,6 +16,7 @@ nonisolated enum AppCommand: String, Hashable, Sendable, CaseIterable {
     case enlargeBody, reduceBody, resetBodySize
     case nextNote
     case editTitle
+    case resetNoteSize
     case togglePin
     case setReminder
     case moveToSpace
@@ -44,7 +45,7 @@ extension AppCommand {
         // 리마인더 설정, 스페이스 옮기기는 지금 노트가 있어야 요청이 된다. 요청 종류는 노트와 상관없다.
         case .setReminder: Route.openReminderEditor(NoteID(rawValue: "")).isConnected
         case .moveToSpace: Route.openSpacePicker(NoteID(rawValue: "")).isConnected
-        case .openAgentWindow, .enlargeBody, .reduceBody, .resetBodySize, .moreMenu, .nextNote, .editTitle, .togglePin, .closeWindow: true
+        case .openAgentWindow, .enlargeBody, .reduceBody, .resetBodySize, .moreMenu, .nextNote, .editTitle, .togglePin, .resetNoteSize, .closeWindow: true
         }
     }
 }

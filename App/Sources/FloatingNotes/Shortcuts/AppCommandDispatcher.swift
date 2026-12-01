@@ -54,6 +54,7 @@ final class AppCommandDispatcher: NSObject, NSMenuItemValidation {
             }
         case .moreMenu: note.map(notePanels.popUpMoreMenu(for:))
         case .editTitle: note.map(notePanels.beginTitleEditing(for:))
+        case .resetNoteSize: note.map(notePanels.resetSize(for:))
         case .togglePin:
             guard let note, let snapshot = notePanels.snapshot(of: note) else { return }
             notePanels.setPinned(!snapshot.isPinned, for: note)
@@ -128,6 +129,8 @@ final class AppCommandDispatcher: NSObject, NSMenuItemValidation {
             let snapshot = notePanels.keyNoteID.flatMap(notePanels.snapshot(of:))
             menuItem.title = snapshot?.isPinned == true ? "항상 위에 고정 해제" : "항상 위에 고정"
             return snapshot != nil
+        case .resetNoteSize:
+            return notePanels.keyNoteID.map(notePanels.canResetSize(for:)) == true
         case .editTitle, .setReminder, .moveToSpace, .moreMenu, .openAgentWindow:
             return notePanels.keyNoteID != nil && command.isConnected
         default: break

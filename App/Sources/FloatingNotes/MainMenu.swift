@@ -66,7 +66,7 @@ enum MainMenu {
         ])
         add("노트", [
             command("제목 고치기", .editTitle), command("항상 위에 고정", .togglePin),
-            command("리마인더 설정", .setReminder), command("스페이스 옮기기", .moveToSpace), .separator(),
+            command("기본 크기로", .resetNoteSize), command("리마인더 설정", .setReminder), command("스페이스 옮기기", .moveToSpace), .separator(),
             command("더 보기 메뉴", .moreMenu),
         ] + (table.entry(for: .openAgentWindow)?.chords ?? []).map {
             hidden(command("노트에서 에이전트 창 열기", .openAgentWindow, chord: $0))

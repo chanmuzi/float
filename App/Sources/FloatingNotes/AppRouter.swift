@@ -112,8 +112,7 @@ final class AppRouter: Routing {
         do {
             switch route {
             case .openNote(let id):
-                try notePanels.open(id)
-                activateApp()
+                try notePanels.openOnCurrentDesktop(id, activate: activateApp)
             case .newNote(let request):
                 let id = try notePanels.createNote(request)
                 request.draft.schedules?.forEach { onScheduleCreated?(id, $0.id) }

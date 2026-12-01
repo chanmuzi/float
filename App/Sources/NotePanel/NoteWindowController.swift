@@ -35,8 +35,8 @@ final class NoteWindowController: NSObject {
     // 창 크기(`+Sizing`)
     var contentHeight: CGFloat = 0
     var liveResizeTop: CGFloat?
-    /// 이 창을 열 때의 여섯 줄 높이. 다음에 열 때 새 글자 설정으로 다시 계산한다.
-    let defaultHeightAtOpen: CGFloat
+    /// 이 창을 열거나 기본 크기로 되돌린 때의 여섯 줄 높이.
+    var defaultFixedHeight: CGFloat
     /// 노트별로 기억하는 높이. 화면에 맞춰 줄인 표시 높이와 별도로 보관한다.
     var manualHeight: CGFloat?
     /// 가장자리를 끄는 중에 높이가 바뀌었다.
@@ -47,6 +47,8 @@ final class NoteWindowController: NSObject {
     var isSettingHeight = false
     /// 높이가 움직이는 중이면 그 목표.
     var heightTransition: HeightTransition?
+    /// 기본 크기로 돌아가는 동안에는 너비와 높이가 함께 움직인다.
+    var sizeResetStart: CGRect?
     var heightStartedAt = ContinuousClock.now
     var heightTarget: CGFloat? { heightTransition?.to }
     var heightAnimation: Task<Void, Never>?
@@ -60,7 +62,7 @@ final class NoteWindowController: NSObject {
         self.exchangedBody = note.body
         self.isPinned = state.isPinned
         manualHeight = state.heightPreference.points
-        defaultHeightAtOpen = environment.sizePolicy.defaultHeight
+        defaultFixedHeight = environment.sizePolicy.defaultHeight
         self.environment = environment
         editor = environment.makeBodyEditor(NoteBodyEditorContext(theme: environment.theme, noteID: note.id))
         editor.text = note.body
@@ -363,6 +365,7 @@ final class NoteWindowController: NSObject {
                 case .setReminder: note.schedules.contains { !$0.isDeleted && !$0.isCompleted } && router.isConnected(.openReminderEditor(id))
                 case .moveToSpace: router.isConnected(.openSpacePicker(id))
                 case .toggleFormatBar: coordinator?.toggleFormatBar != nil
+                case .resetSize: canResetSize
                 case .newNote: true
                 case .openLibrary: router.isConnected(.openLibrary)
                 case .findNote: router.isConnected(.openBrowse(anchor: id))
@@ -373,6 +376,7 @@ final class NoteWindowController: NSObject {
             switch action {
             case .setReminder: router.route(.openReminderEditor(id))
             case .moveToSpace: router.route(.openSpacePicker(id))
+            case .resetSize: self?.resetSize()
             case .togglePin: self?.setPinned(self?.isPinned == false)
             case .toggleFormatBar: self?.coordinator?.toggleFormatBar?()
             case .setColor(let paletteID): self?.setColor(paletteID)

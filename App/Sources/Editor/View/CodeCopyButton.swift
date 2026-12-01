@@ -29,10 +29,10 @@ final class CodeCopyButton: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func apply(theme: Theme, tint: NSColor) {
+    func apply(theme: Theme, tint: NSColor, symbol: String = "doc.on.doc") {
         iconSide = theme.component(.iconMedium)
         iconMargin = theme.space(.sp1)
-        icon.image = theme.symbolImage("doc.on.doc", size: .iconMedium)
+        icon.image = theme.symbolImage(symbol, size: .iconMedium)
         needsLayout = true
         icon.contentTintColor = tint
         hoverColor = theme.rgba(.hover).nsColor

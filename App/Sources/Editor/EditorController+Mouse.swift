@@ -149,6 +149,7 @@ extension EditorController {
             toggleFold(line: line)
             setHoveredGutter(line)
         case .link(_, _, let url):
+            dismissLinkPanel()
             if let onOpenLink { onOpenLink(url) } else { NSWorkspace.shared.open(url) }
         }
         return true
@@ -180,6 +181,7 @@ extension EditorController {
         if case .link(let line, let offset, _) = hit { link = (line, offset) }
         if link?.line != hoveredLink?.line || link?.offset != hoveredLink?.offset {
             hoveredLink = link
+            updateLinkHover()
             refreshStyling()
         }
         var block: ClosedRange<Int>?
@@ -211,6 +213,7 @@ extension EditorController {
         setHoveredGutter(nil)
         if hoveredLink != nil {
             hoveredLink = nil
+            updateLinkHover()
             refreshStyling()
         }
         setHoveredCodeBlock(nil)

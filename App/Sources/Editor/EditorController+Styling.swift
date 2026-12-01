@@ -90,6 +90,7 @@ extension EditorController: NSTextStorageDelegate {
             return MarkdownDocument(updating: old, text: textStorage.string, editedRange: editedRange, delta: delta)
         }
         lastBodyEdit = (old.text, NSRange(location: editedRange.location, length: editedRange.length - delta))
+        dismissLinkPanel()
         documentVersion += 1
         if isSettingText {
             // 통째로 바꿔 넣은 글: 같은 줄 번호가 여전히 토글인 접힘만 남긴다.
@@ -228,9 +229,7 @@ extension EditorController {
             updateParagraphHeights(first...last)
         }
         heightLayoutWidth = textContainer.size.width
-        let text = ceil(max(measuredTextHeight, style.body.lineHeight)) + padding.top + padding.bottom
-        // 링크 주소 칸이 떠 있으면 그 아래 끝까지 보이게 한다.
-        return linkSession == nil ? text : max(text, ceil(linkField.frame.maxY + style.metrics.linkFieldGap))
+        return ceil(max(measuredTextHeight, style.body.lineHeight)) + padding.top + padding.bottom
     }
 
     /// 전체를 처음 배치할 때 얻은 마지막 y 좌표와 각 문단의 높이를 보관한다.
@@ -288,6 +287,7 @@ extension EditorController {
     }
 
     func windowDidChange() {
+        dismissLinkPanel()
         refreshStyling()
         reportContentHeight()
     }
@@ -296,8 +296,6 @@ extension EditorController {
         setHoveredGutter(nil)
         updateDateSuggestion()
         layoutCopyButton()
-        layoutLinkField()
         reportContentHeight()
-        if linkSession != nil { textView.scrollToVisible(linkField.frame) }
     }
 }

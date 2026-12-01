@@ -449,7 +449,7 @@ import Testing
             ([.command, .shift], Key.h, .highlight),
             ([.command], Key.e, .inlineCode),
             ([.command, .option], Key.c, .codeBlock),
-            ([.command], Key.l, .link),
+            ([.command], Key.k, .link),
         ]
         for (modifiers, key, action) in table {
             #expect(EditorShortcuts.action(keyCode: key, modifiers: modifiers) == action)

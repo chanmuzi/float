@@ -62,8 +62,19 @@ nonisolated extension EditorCommands {
         }
     }
 
+    static func linkTitle(_ doc: MarkdownDocument, span: InlineSpan) -> String {
+        let label = NSMutableString(string: doc.string(in: span.contentRange))
+        for marker in doc.line(at: span.range.location).markers.reversed() {
+            let range = NSIntersectionRange(marker.range, span.contentRange)
+            if range.length > 0 {
+                label.deleteCharacters(in: NSRange(location: range.location - span.contentRange.location, length: range.length))
+            }
+        }
+        return label as String
+    }
+
     /// 주소를 넣는다. 주소가 비어 있으면 있는 링크는 벗기고(글자만 남긴다), 새 링크는 만들지 않는다.
-    static func setLink(_ doc: MarkdownDocument, target: LinkTarget, address: String) -> TextEdit? {
+    static func setLink(_ doc: MarkdownDocument, target: LinkTarget, address: String, title: String? = nil) -> TextEdit? {
         let url = sanitizedAddress(address)
         switch target {
         case .existing(let span):
@@ -74,6 +85,12 @@ nonisolated extension EditorCommands {
                     replacement: content,
                     selection: NSRange(location: span.range.location + content.utf16.count, length: 0)
                 )
+            }
+            if let title, title != linkTitle(doc, span: span) {
+                guard !title.isEmpty, title.rangeOfCharacter(from: .newlines) == nil else { return nil }
+                let label = title.map { InlineParser.escapableCharacters.contains($0) ? "\\" + String($0) : String($0) }.joined()
+                return TextEdit(range: span.range, replacement: "[\(label)](\(url))",
+                                selection: NSRange(location: span.range.location + 1 + label.utf16.count, length: 0))
             }
             return TextEdit(
                 range: span.closeMarker,

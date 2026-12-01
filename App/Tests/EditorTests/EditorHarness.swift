@@ -148,7 +148,7 @@ final class EditorHarness {
         // 선택 없이 누른 서식 단축키는 원문을 고치지 않는다(다음에 칠 글자의 서식만 정한다).
         // 되돌리기에 빈 단계가 끼지 않게 묶음을 열지 않는다.
         typealias Key = EditorShortcuts.Key
-        let leavesTheSourceAlone = code == Key.l
+        let leavesTheSourceAlone = code == Key.k
             || (editor.selectedRange.length == 0 && [Key.b, Key.e, Key.x, Key.h].contains(code))
         guard !leavesTheSourceAlone else { return view.performKeyEquivalent(with: event) }
         var handled = false

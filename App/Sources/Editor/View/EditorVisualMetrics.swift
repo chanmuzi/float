@@ -15,8 +15,6 @@ nonisolated struct EditorVisualMetrics {
     let headingChevronScale: CGFloat
     let highlightPadX: CGFloat
     let highlightPadY: CGFloat
-    let linkFieldGap: CGFloat
-    let linkFieldPadX: CGFloat
     let copyButtonInset: CGFloat
     let heading1Before: CGFloat
     let heading1After: CGFloat
@@ -42,8 +40,6 @@ nonisolated struct EditorVisualMetrics {
         headingChevronScale = theme.component(.editorHeadingChevronScale)
         highlightPadX = theme.component(.editorHighlightPadX)
         highlightPadY = theme.component(.editorHighlightPadY)
-        linkFieldGap = theme.component(.editorLinkFieldGap)
-        linkFieldPadX = theme.component(.editorLinkFieldPadX)
         copyButtonInset = theme.component(.editorCopyButtonInset)
         heading1Before = theme.component(.editorHeading1Before)
         heading1After = theme.component(.editorHeading1After)

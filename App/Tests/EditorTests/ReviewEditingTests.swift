@@ -187,7 +187,7 @@ import Testing
 
     @Test func linkCoversExactlyTheSelectedText() throws {
         let h = try EditorHarness.at("**a|b** c|d")
-        #expect(h.key(Key.l, "l", .command))
+        #expect(h.key(Key.k, "k", .command))
         h.step { h.controller.commitLink("https://a.example") }
         #expect(h.editor.text == "**a**[**b** c](https://a.example)d")
         #expect(h.document.lines[0].markedSpans.map(\.kind) == [.bold, .link("https://a.example"), .bold])

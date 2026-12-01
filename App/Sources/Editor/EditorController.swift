@@ -45,6 +45,14 @@ final class EditorController: NSObject {
     var scheduleButtons: [Int: ScheduleLineButton] = [:]
     var onOpenSchedule: ((String?, NSView) -> Void)?
     let copyButton = CodeCopyButton()
+    var linkPanel: LinkPanel?
+    var linkInfoSpan: InlineSpan?
+    var linkHoverTask: Task<Void, Never>?
+    var copyLinkAddress: (String) -> Void = { address in
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(address, forType: .string)
+    }
     let linkField: LinkField
     var dateSuggestion: InlineDateProposal?
     var dateSuggestionLine: Int?
@@ -278,7 +286,7 @@ final class EditorController: NSObject {
         linkField.isHidden = true
         linkField.onCommit = { [weak self] in self?.commitLink($0) }
         linkField.onCancel = { [weak self] in self?.cancelLinkEditing() }
-        textView.addSubview(linkField)
+        linkField.onRemove = { [weak self] in self?.commitLink("") }
 
         let caret = TextCaret(textView: textView, theme: theme)
         caret.rectProvider = { [weak self] in self?.caretRect() }
@@ -341,6 +349,8 @@ final class EditorController: NSObject {
 
     isolated deinit {
         MainActor.assumeIsolated {
+            linkHoverTask?.cancel()
+            linkPanel?.dismiss()
             foldTask?.cancel()
             observers.forEach(NotificationCenter.default.removeObserver)
             observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)

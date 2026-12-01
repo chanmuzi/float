@@ -1,6 +1,9 @@
 import AppKit
 
 package final class PickerMenuRow: NSView {
+    /// 메뉴 밖 패널에서 같은 명령 줄을 사용할 때의 동작.
+    package var onPress: (() -> Void)?
+    private var hovered = false
     let theme: Theme
     let text: String
     let dot: NSImage?
@@ -63,7 +66,8 @@ package final class PickerMenuRow: NSView {
             theme.nsColor(.surface).setFill()
             bounds.fill()
         }
-        if !header, item?.isEnabled == true, popup?.isHighlighted(self) ?? (item?.isHighlighted == true) {
+        if !header, (onPress != nil && (hovered || window?.firstResponder === self)) ||
+            (item?.isEnabled == true && (popup?.isHighlighted(self) ?? (item?.isHighlighted == true))) {
             theme.nsColor(.hover).setFill()
             let radius = theme.shape(.chipRadius)
             NSBezierPath(roundedRect: bounds.insetBy(dx: edge, dy: 0), xRadius: radius, yRadius: radius).fill()
@@ -104,14 +108,31 @@ package final class PickerMenuRow: NSView {
         }
     }
 
-    package override func mouseEntered(with event: NSEvent) { (window as? SettingsValueMenu)?.highlight(self) }
+    package override var acceptsFirstResponder: Bool { onPress != nil }
+    package override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+    package override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+    package override func keyDown(with event: NSEvent) {
+        guard let onPress else { super.keyDown(with: event); return }
+        if [" ", "\r", "\u{3}"].contains(event.charactersIgnoringModifiers) { onPress(); return }
+        if event.keyCode == 48 {
+            let next = event.modifierFlags.contains(.shift) ? previousKeyView : nextKeyView
+            window?.makeFirstResponder(next)
+        } else { interpretKeyEvents([event]) }
+    }
+    package override func mouseEntered(with event: NSEvent) {
+        if onPress != nil { hovered = true; needsDisplay = true }
+        (window as? SettingsValueMenu)?.highlight(self)
+    }
     package override func mouseExited(with event: NSEvent) {
+        if onPress != nil { hovered = false; needsDisplay = true }
         if let popup = window as? SettingsValueMenu, popup.isHighlighted(self) { popup.highlight(nil) }
     }
     package override func accessibilityPerformPress() -> Bool {
-        (window as? SettingsValueMenu)?.select(self) ?? super.accessibilityPerformPress()
+        if let onPress { onPress(); return true }
+        return (window as? SettingsValueMenu)?.select(self) ?? super.accessibilityPerformPress()
     }
     package override func mouseUp(with event: NSEvent) {
+        if let onPress { if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }; return }
         if let popup = window as? SettingsValueMenu { _ = popup.select(self); return }
         guard let item = enclosingMenuItem, item.isEnabled, let menu = item.menu else { return }
         menu.cancelTracking()

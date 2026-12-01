@@ -2,11 +2,18 @@ import AppKit
 
 /// 키 노트의 첫 응답자에게만 상단 메뉴의 서식 명령을 보낸다.
 @MainActor package protocol EditorFormatResponder {
+    func updateLinkMenuItem(_ item: NSMenuItem)
     func canPerformFormat(_ action: EditorAction) -> Bool
     func performFormat(_ action: EditorAction)
 }
 
 extension EditorTextView: EditorFormatResponder {
+    package func updateLinkMenuItem(_ item: NSMenuItem) {
+        let target = editor?.currentLinkTarget
+        if case .existing = target { item.title = "링크 고치기" } else { item.title = "링크 추가" }
+        item.toolTip = target == nil ? editor?.linkSelectionHelp : nil
+    }
+
     package func canPerformFormat(_ action: EditorAction) -> Bool {
         guard isEditable, let editor, editor.isActive, editor.blockSelection != nil || !action.requiresBlockSelection,
               action.commitsComposition || !hasMarkedText() else { return false }

@@ -17,7 +17,7 @@ nonisolated package enum EditorShortcuts {
         static let v: UInt16 = 9
         static let u: UInt16 = 32
         static let h: UInt16 = 4
-        static let l: UInt16 = 37
+        static let k: UInt16 = 40
         static let x: UInt16 = 7
         static let leftBracket: UInt16 = 33
         static let rightBracket: UInt16 = 30
@@ -61,7 +61,7 @@ nonisolated package enum EditorShortcuts {
         Binding(modifiers: [.command, .shift], keyCode: Key.h, action: .highlight),
         Binding(modifiers: [.command], keyCode: Key.e, action: .inlineCode),
         Binding(modifiers: [.command, .option], keyCode: Key.c, action: .codeBlock),
-        Binding(modifiers: [.command], keyCode: Key.l, action: .link),
+        Binding(modifiers: [.command], keyCode: Key.k, action: .link),
     ]
 
     package static func binding(for action: EditorAction) -> (keyCode: UInt16, flags: NSEvent.ModifierFlags)? {

@@ -107,7 +107,7 @@ nonisolated struct ShortcutTable: Hashable, Sendable {
     private static let noteWindow: [ShortcutEntry] = [
         row(.noteWindow, "새 노트", [.n], [.command], command: .newNote),
         row(.noteWindow, "노트 찾기", [.p], [.command], command: .findNote),
-        row(.noteWindow, "더 보기 메뉴", [.k], [.command], command: .moreMenu),
+        row(.noteWindow, "더 보기 메뉴", [.l], [.command], command: .moreMenu),
         row(.noteWindow, "다음 노트로", [.backtick], [.command], command: .nextNote),
         row(.noteWindow, "제목 고치기", [.t], [.shift, .command], command: .editTitle),
         row(.noteWindow, "항상 위에 고정 켜기, 끄기", [.p], [.shift, .command], command: .togglePin),
@@ -158,7 +158,7 @@ nonisolated struct ShortcutTable: Hashable, Sendable {
         row(.editing, "마지막 색 걸기 또는 벗기기", [.h], [.shift, .command]),
         row(.editing, "인라인 코드", [.e], [.command]),
         row(.editing, "코드 블록", [.c], [.option, .command]),
-        row(.editing, "링크", [.l], [.command]),
+        row(.editing, "링크", [.k], [.command]),
     ]
 
     private static func typed(_ action: String, _ labels: [String]) -> ShortcutEntry {

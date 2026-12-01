@@ -146,7 +146,12 @@ extension NoteWindowController: NSWindowDelegate {
         heightTransition = transition
         heightStartedAt = .now
         if heightAnimation == nil {
-            heightAnimation = Task { [weak self] in await self?.runHeightAnimation() }
+            heightAnimation = Task { [weak self] in
+                // 다음 프레임을 기다리는 동안 창 컨트롤러의 수명을 연장하지 않는다.
+                while !Task.isCancelled, self?.advanceHeightAnimation(at: .now) == true {
+                    try? await Task.sleep(for: Self.frameInterval)
+                }
+            }
         }
     }
 
@@ -155,12 +160,6 @@ extension NoteWindowController: NSWindowDelegate {
         heightAnimation?.cancel()
         heightAnimation = nil
         heightTransition = nil
-    }
-
-    private func runHeightAnimation() async {
-        while !Task.isCancelled, advanceHeightAnimation(at: .now) {
-            try? await Task.sleep(for: Self.frameInterval)
-        }
     }
 
     @discardableResult func advanceHeightAnimation(at instant: ContinuousClock.Instant) -> Bool {

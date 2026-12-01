@@ -114,6 +114,8 @@ import Theme
         try coordinator.open(note.id, focus: false)
         let controller = try #require(coordinator.controllers[note.id])
         controller.hoverOverride = false
+        // 창을 연 자리에 포인터가 있었더라도 닫힌 상태에서 시작한다.
+        controller.root.topRow.advanceDrawer(by: 1)
         controller.root.layoutSubtreeIfNeeded()
         let pin = try #require(buttons(in: controller.root).first { $0.accessibilityLabel() == "항상 위에 고정" })
         // 나타나기 시작한 바로 그때 누른다.

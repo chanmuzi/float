@@ -85,6 +85,21 @@ import Theme
         #expect(Set(heard).isDisjoint(with: standard))
     }
 
+    @Test func linkMoreMenuAndLibraryUseDistinctMenuChords() throws {
+        let fixture = try AppFixture()
+        defer { fixture.cleanUp() }
+        let menu = MainMenu.make(appName: "Float", table: .standard, dispatcher: fixture.commands)
+        for (group, label, chord) in [("서식", "링크 추가", KeyChord(.k, .command)),
+                                      ("노트", "더 보기 메뉴", KeyChord(.l, .command)),
+                                      ("파일", "라이브러리", KeyChord(.l, [.control, .option]))] {
+            let item = try #require(menu.item(withTitle: group)?.submenu?.item(withTitle: label))
+            #expect(item.keyEquivalent == chord.key.menuKeyEquivalent)
+            #expect(item.keyEquivalentModifierMask == chord.modifiers.eventFlags)
+            #expect(item.tag == KeyCodeMenu.tag(for: chord))
+        }
+        #expect(EditorShortcuts.action(keyCode: ShortcutKey.l.keyCode, modifiers: .command) == nil)
+    }
+
     @Test func chordLabelsFollowTheMacOrderAndKeyCodesAreDistinct() {
         #expect(KeyChord(.t, [.command, .shift]).labels == ["⇧", "⌘", "T"])
         #expect(KeyChord(.n, [.option, .control]).labels == ["⌃", "⌥", "N"])

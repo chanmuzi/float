@@ -148,6 +148,11 @@ public final class MarkdownEditor {
         set { controller.onDateError = newValue }
     }
     #if DEBUG
+    package func previewLinkHover() {
+        guard let rect = controller.segmentRects(for: selectedRange).last else { return }
+        _ = controller.handleMouseMoved(at: CGPoint(x: rect.midX, y: rect.midY))
+    }
+
     package func pasteBlocksForVerification(_ text: String, inside: Bool) {
         controller.pasteSource(text, inside: inside)
     }
@@ -220,7 +225,7 @@ public final class MarkdownEditor {
         set { controller.onFormattingChange = newValue }
     }
 
-    public var isEditingBody: Bool { controller.isActive }
+    public var isEditingBody: Bool { controller.isActive || controller.linkSession != nil }
 
     public var formattingState: EditorFormattingState { controller.formattingState }
 

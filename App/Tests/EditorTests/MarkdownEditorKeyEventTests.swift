@@ -59,7 +59,7 @@ import Testing
             #expect(h.editor.text == expected)
         }
         let h = try EditorHarness.at("|글자|")
-        let event = try keyEvent(h, code: Key.l, characters: "l", modifiers: .command)
+        let event = try keyEvent(h, code: Key.k, characters: "k", modifiers: .command)
         #expect(h.view.performKeyEquivalent(with: event))
         #expect(h.controller.linkSession != nil)
     }

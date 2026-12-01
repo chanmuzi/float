@@ -170,20 +170,16 @@ private typealias Key = EditorShortcuts.Key
         let h = try EditorHarness("문서 보기")
         h.window.layoutIfNeeded()
         h.place(at: 0, length: 2)
-        #expect(h.key(Key.l, "l", .command))
+        #expect(h.key(Key.k, "k", .command))
         // 원문은 아직 그대로이고, 고른 글자 아래에 주소 칸이 떠서 포커스를 받는다.
         #expect(h.editor.text == "문서 보기")
         let field = h.controller.linkField
         #expect(!field.isHidden)
         #expect(field.address.isEmpty)
-        #expect(h.window.firstResponder !== h.view)
-        let anchor = try #require(h.controller.segmentRects(for: NSRange(location: 0, length: 2)).last)
-        #expect(field.frame.minY >= anchor.maxY)
-        #expect(field.frame.height == h.theme.component(.controlHeight))
-        #expect(field.frame.width <= h.theme.component(.linkFieldWidth))
-        #expect(field.frame.maxX <= h.view.bounds.maxX)
-        // 칸이 잘리지 않게 내용 높이에 든다.
-        #expect(h.editor.contentHeight >= field.frame.maxY)
+        let panel = try #require(h.controller.linkPanel)
+        #expect(field.window === panel && panel.parent === h.window)
+        #expect(field.input.currentEditor() === panel.firstResponder)
+        #expect(field.titleInput.isHiddenOrHasHiddenAncestor && field.removeRow.isHidden)
 
         commit(h, "https://a.example/doc")
         #expect(h.marked == "[문서|](https://a.example/doc) 보기")
@@ -207,7 +203,7 @@ private typealias Key = EditorShortcuts.Key
     @Test func shortcutInsideALinkEditsOrRemovesTheAddress() throws {
         let h = try EditorHarness("앞 [문서](https://a.example) 뒤")
         h.place(at: 4)
-        #expect(h.key(Key.l, "l", .command))
+        #expect(h.key(Key.k, "k", .command))
         #expect(h.controller.linkField.address == "https://a.example")
         commit(h, "https://b.example/x y")
         #expect(h.marked == "앞 [문서|](https://b.example/x%20y) 뒤")
@@ -215,7 +211,7 @@ private typealias Key = EditorShortcuts.Key
         #expect(h.editor.text == "앞 [문서](https://a.example) 뒤")
         // 주소를 비우면 링크를 벗기고 글자만 남긴다.
         h.place(at: 4)
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         commit(h, "")
         #expect(h.marked == "앞 문서| 뒤")
         h.undo()
@@ -225,7 +221,7 @@ private typealias Key = EditorShortcuts.Key
     @Test func escapeOrLosingFocusCancels() throws {
         let h = try EditorHarness("문서 보기")
         h.place(at: 0, length: 2)
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         h.controller.linkField.address = "https://a.example"
         _ = h.controller.linkField.control(
             h.controller.linkField.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:))
@@ -235,9 +231,10 @@ private typealias Key = EditorShortcuts.Key
         #expect(h.window.firstResponder === h.view)
         #expect(h.editor.selectedRange == NSRange(location: 0, length: 2))
         // 다른 곳으로 포커스가 가도 그만둔다.
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         #expect(!h.controller.linkField.isHidden)
-        h.window.makeFirstResponder(h.view)
+        let panel = try #require(h.controller.linkPanel)
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: panel)
         #expect(h.controller.linkField.isHidden)
         #expect(h.controller.linkSession == nil)
         #expect(h.editor.text == "문서 보기")
@@ -247,11 +244,11 @@ private typealias Key = EditorShortcuts.Key
     @Test func nothingHappensWithoutATarget() throws {
         let h = try EditorHarness("문서\n```\ncode\n```")
         h.place(at: 1)
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         #expect(h.controller.linkSession == nil)
         #expect(h.controller.linkField.isHidden)
         h.place(at: h.document.lines[2].start, length: 2)
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         #expect(h.controller.linkSession == nil)
     }
 
@@ -280,7 +277,7 @@ private typealias Key = EditorShortcuts.Key
     @Test func textChangeFromOutsideWhileTheFieldIsOpenDropsTheSession() throws {
         let h = try EditorHarness("문서 보기")
         h.place(at: 0, length: 2)
-        h.key(Key.l, "l", .command)
+        h.key(Key.k, "k", .command)
         h.editor.text = "다른 글"
         #expect(h.controller.linkSession == nil)
         #expect(h.controller.linkField.isHidden)

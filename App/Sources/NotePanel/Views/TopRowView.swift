@@ -88,6 +88,7 @@ final class TopRowView: NSView {
     private func connect() {
         agentButton.onPress = { [unowned self] in actions.agent() }
         clockButton.onPress = { [unowned self] in actions.reminder() }
+        moreButton.setAccessibilityHelp("Command-L로 이 노트의 더 보기 메뉴를 엽니다.")
         moreButton.onPress = { [unowned self] in actions.more(moreButton) }
         problemButton.onPress = { [unowned self] in actions.problem(problemButton) }
         pinButton.onPress = { [unowned self] in actions.pin() }

@@ -800,6 +800,12 @@ final class DebugControl {
                   let editor = editor(of: id) else { return }
             setFolded(false, line: row, in: id)
             editor.unfoldingFrame(for: row) { write(notePanels.window(for: id), to: url) }
+        case ("link-hover", let id?, _) where isPassive:
+            editor(of: id)?.previewLinkHover()
+        case ("link-snapshot", let id?, let name?) where isPassive:
+            guard let window = notePanels.window(for: id), window.childWindows?.contains(where: { $0.isVisible }) == true,
+                  let url = output(named: name) else { return }
+            writeContextWindows(window, to: url)
         case ("format-link", let id?, _) where isPassive:
             editor(of: id)?.perform(.link)
         case ("format-link-commit", let id?, let address?) where isPassive:

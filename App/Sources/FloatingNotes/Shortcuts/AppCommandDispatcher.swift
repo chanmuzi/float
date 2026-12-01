@@ -113,7 +113,13 @@ final class AppCommandDispatcher: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if let action = menuItem.representedObject as? EditorAction {
-            return formatResponder?.canPerformFormat(action) == true
+            let responder = formatResponder
+            if action == .link {
+                menuItem.title = "링크 추가"
+                menuItem.toolTip = nil
+                responder?.updateLinkMenuItem(menuItem)
+            }
+            return responder?.canPerformFormat(action) == true
         }
         guard let name = menuItem.representedObject as? String, let command = AppCommand(rawValue: name) else { return true }
         switch command {

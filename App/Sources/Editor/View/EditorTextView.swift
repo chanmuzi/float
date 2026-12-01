@@ -69,9 +69,7 @@ final class EditorTextView: PlainTextInputView {
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if item.action == #selector(editMarkdownLink(_:)) {
             let target = editor?.currentLinkTarget
-            let menuItem = item as? NSMenuItem
-            if case .existing = target { menuItem?.title = "링크 고치기" } else { menuItem?.title = "링크 추가" }
-            menuItem?.toolTip = target == nil ? editor?.linkSelectionHelp : nil
+            if let menuItem = item as? NSMenuItem { updateLinkMenuItem(menuItem) }
             return isEditable && !hasMarkedText() && editor?.isActive == true && target != nil
         }
         return switch item.action {

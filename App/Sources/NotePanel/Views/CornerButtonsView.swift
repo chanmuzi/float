@@ -31,6 +31,7 @@ final class CornerButtonsView: NSView {
         for (format, symbol, label) in items {
             let button = IconButton(style: style, symbolName: symbol, iconSize: .iconMedium, label: label)
             button.onPress = { [weak self] in self?.onFormat?(format) }
+            if format == .link { button.setAccessibilityHelp("Command-K로 링크를 추가하거나 고칩니다.") }
             if format == .highlight { button.addSubview(inkStrip) }
             buttons.append((format, button))
             addSubview(button)

@@ -17,12 +17,12 @@ import Theme
             (Key.x, "X", [.shift, .command], "~~글자~~"),
             (Key.h, "H", [.shift, .command], "==글자=={노랑}"),
             (Key.e, "e", .command, "`글자`"),
-            (Key.l, "l", .command, "[글자](https://example.com)"),
+            (Key.k, "k", .command, "[글자](https://example.com)"),
         ]
         for (code, character, modifiers, expected) in shortcuts {
             let h = try EditorHarness.at(prefix + "아래 |글자|")
             #expect(h.key(code, character, modifiers))
-            if code == Key.l {
+            if code == Key.k {
                 try #require(h.controller.linkSession != nil)
                 h.step { h.controller.commitLink("https://example.com") }
             }

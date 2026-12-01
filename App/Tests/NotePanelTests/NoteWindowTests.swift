@@ -335,6 +335,82 @@ import Theme
         #expect(controller.panel.frame.height == visible.height.rounded(.down))
     }
 
+    @Test(arguments: [NoteDisplayOptions.HeightMode.fixed, .fitContent])
+    func menuRestoresDefaultSizeAndPersistsIt(mode: NoteDisplayOptions.HeightMode) async throws {
+        let panels = try fixture.makeCoordinator()
+        panels.displayOptions.heightMode = mode
+        defer { fixture.cleanUp(panels) }
+        let note = try fixture.notes.create(NoteDraft(title: "크기", body: String(repeating: "줄바꿈 확인 ", count: 50)))
+        try panels.open(note.id, focus: false)
+        let controller = try #require(panels.controllers[note.id])
+        let panel = controller.panel
+        let original = panel.frame
+        #expect(controller.makeMoreMenu().item(withTitle: "기본 크기로")?.isEnabled == false)
+
+        let policy = controller.environment.sizePolicy
+        let custom = CGRect(x: original.minX, y: original.maxY - policy.minHeight,
+                            width: policy.minWidth, height: policy.minHeight)
+        panel.setFrame(custom, display: true)
+        controller.root.layoutSubtreeIfNeeded()
+        #expect(controller.manualHeight == custom.height)
+        let menu = controller.makeMoreMenu()
+        let index = try #require(menu.items.firstIndex { $0.title == "기본 크기로" })
+        #expect(menu.items[index].isEnabled)
+        menu.performActionForItem(at: index)
+        #expect(try fixture.windowState(for: note.id)?.heightPreference == .followSetting)
+        #expect(try fixture.windowState(for: note.id)?.frame?.width == policy.defaultWidth)
+        #expect((controller.heightAnimation != nil) == fixture.animates)
+        await controller.heightAnimation?.value
+        #expect(panel.frame == original)
+        #expect(!panels.canResetSize(for: note.id))
+        panels.closeWindow(note.id)
+
+        let restored = try fixture.makeCoordinator()
+        restored.displayOptions.heightMode = mode
+        defer { restored.controllers.values.forEach { $0.discardWindow() } }
+        try restored.open(note.id, focus: false)
+        #expect(restored.window(for: note.id)?.frame == original)
+        #expect(!restored.canResetSize(for: note.id))
+    }
+
+    @Test func widthOnlyResetClampsToTheRightEdge() async throws {
+        let panels = try fixture.makeCoordinator()
+        defer { fixture.cleanUp(panels) }
+        let note = try fixture.notes.create(NoteDraft(title: "오른쪽 가장자리"))
+        try panels.open(note.id, focus: false)
+        let controller = try #require(panels.controllers[note.id])
+        let panel = controller.panel
+        let visible = try #require(panel.screen?.visibleFrame)
+        let width = controller.environment.sizePolicy.minWidth
+        let frame = CGRect(x: visible.maxX - width, y: panel.frame.minY, width: width, height: panel.frame.height)
+        panel.setFrame(frame, display: true)
+        #expect(controller.manualHeight == nil && controller.canResetSize)
+        panels.resetSize(for: note.id)
+        await controller.heightAnimation?.value
+        #expect(panel.frame.width == controller.environment.sizePolicy.defaultWidth)
+        #expect(panel.frame.maxX == visible.maxX && panel.frame.maxY == frame.maxY)
+        #expect(!controller.canResetSize)
+    }
+
+    @Test func explicitOpenScopesSpaceMovementToActivationOfAnUnpinnedNote() throws {
+        let panels = try fixture.makeCoordinator()
+        defer { fixture.cleanUp(panels) }
+        let note = try fixture.notes.create(NoteDraft(title: "데스크톱"))
+        try panels.open(note.id, focus: false)
+        let panel = try #require(panels.window(for: note.id))
+        for pinned in [true, false] {
+            panels.setPinned(pinned, for: note.id)
+            let original = panel.collectionBehavior
+            var activated = false
+            try panels.openOnCurrentDesktop(note.id) {
+                activated = true
+                #expect(panel.collectionBehavior.contains(.moveToActiveSpace) == !pinned)
+                #expect(panel.collectionBehavior.contains(.canJoinAllSpaces) == pinned)
+            }
+            #expect(activated && panel.collectionBehavior == original)
+        }
+    }
+
     // MARK: - 상태 저장과 되살리기
 
     @Test func pinLevelsFollowCreationChangesRestorationAndDeactivation() throws {
@@ -346,7 +422,9 @@ import Theme
             #expect(panel.level == (pinned ? .floating : .normal))
             #expect(panel.isFloatingPanel == pinned)
             #expect(!panel.hidesOnDeactivate && panel.isVisible)
-            #expect(panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
+            #expect(panel.collectionBehavior.contains(.canJoinAllSpaces) == pinned)
+            #expect(panel.collectionBehavior.contains(.fullScreenAuxiliary) == pinned)
+            #expect(!panel.collectionBehavior.contains(.moveToActiveSpace))
         }
         let panel = try #require(first.controllers[normal]?.panel)
         check(panel, pinned: true)

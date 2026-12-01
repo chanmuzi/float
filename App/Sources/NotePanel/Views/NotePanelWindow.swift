@@ -1,7 +1,7 @@
 import AppKit
 
 /// Float 창(spec 4.1, 19). 보통 앱 창처럼 누르면 앱이 앞으로 오고 키 창이 된다(D-025).
-/// 모든 Spaces와 전체 화면 앱 위에 보이고, 앱이 뒤로 가도 숨지 않는다.
+/// 고정한 창은 모든 데스크톱에 보이고, 앱이 뒤로 가도 노트는 숨지 않는다.
 final class NotePanelWindow: NSPanel {
     init(contentRect: NSRect) {
         super.init(
@@ -11,12 +11,11 @@ final class NotePanelWindow: NSPanel {
             defer: false
         )
         hidesOnDeactivate = false
-        isFloatingPanel = true
         becomesKeyOnlyIfNeeded = false
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        setPinned(true)
         // 창은 상단 줄로만 끈다. 본문을 끌면 글자 선택이다.
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
@@ -132,5 +131,6 @@ final class NotePanelWindow: NSPanel {
     func setPinned(_ pinned: Bool) {
         isFloatingPanel = pinned
         level = pinned ? .floating : .normal
+        collectionBehavior = pinned ? [.canJoinAllSpaces, .fullScreenAuxiliary] : []
     }
 }

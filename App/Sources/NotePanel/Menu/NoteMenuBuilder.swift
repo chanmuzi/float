@@ -5,6 +5,7 @@ import Theme
 enum MoreMenuAction: Hashable {
     case setReminder
     case moveToSpace
+    case resetSize
     case togglePin
     case toggleFormatBar
     /// 팔레트 키. 색 없음이면 `nil`.
@@ -50,6 +51,7 @@ struct NoteMenuBuilder {
                 handler(.moveToSpace)
             },
             row(isPinned ? "항상 위에 고정 해제" : "항상 위에 고정", symbol: "pin") { handler(.togglePin) },
+            row("기본 크기로", symbol: "arrow.counterclockwise", isEnabled: isAvailable(.resetSize)) { handler(.resetSize) },
             colorRow(selectedPaletteID: selectedPaletteID) { handler(.setColor($0)) },
             separator(),
             row("노트 찾기", symbol: "magnifyingglass") { handler(.findNote) },

@@ -59,8 +59,9 @@ import Theme
     @Test func everyGlobalAndNoteWindowRowHasExactlyOneCommand() {
         let table = ShortcutTable.standard
         let bound = table.entries.compactMap(\.command)
-        #expect(Set(bound) == Set(AppCommand.allCases))
-        #expect(bound.count == AppCommand.allCases.count)
+        let commandsWithShortcuts = Set(AppCommand.allCases).subtracting([.resetNoteSize])
+        #expect(Set(bound) == commandsWithShortcuts)
+        #expect(bound.count == commandsWithShortcuts.count)
         for entry in table.entries {
             let isAppRow = [.global, .noteWindow].contains(entry.group) || (entry.group == .agent && entry.chords.first?.key == .j)
             #expect((entry.command != nil) == isAppRow, "\(entry.action)")

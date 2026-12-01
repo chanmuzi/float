@@ -12,6 +12,10 @@ extension NoteWindowController: NSWindowDelegate {
     }
 
     func heightModeDidChange() {
+        if let start = sizeResetStart {
+            finishSizeReset(from: start)
+            cancelHeightAnimation()
+        }
         if environment.options().heightMode == .fixed, manualHeight == nil {
             rememberHeight(panel.frame.height)
         }
@@ -23,12 +27,57 @@ extension NoteWindowController: NSWindowDelegate {
         environment.recorder.recordHeight(noteID, height: height)
     }
 
+    var canResetSize: Bool {
+        sizeResetStart == nil && (manualHeight != nil || panel.frame.width != environment.sizePolicy.defaultWidth)
+    }
+
+    func resetSize() {
+        guard canResetSize else { return }
+        cancelHeightAnimation()
+        manualHeight = nil
+        defaultFixedHeight = environment.sizePolicy.defaultHeight
+        let start = panel.frame
+        let target = defaultFrame(anchoredAt: start)
+        // 전환 도중 창을 닫거나 앱을 종료해도 복원할 너비와 높이 정책은 이미 정해졌다.
+        environment.recorder.recordDefaultSize(noteID, frame: target)
+        sizeResetStart = start
+        let transition = HeightTransition(from: start.height, to: target.height,
+            duration: environment.style.transitionDuration, curve: environment.theme.motion.curve)
+        if isShown, panel.isVisible, start != target, transition.duration > 0 {
+            startHeightAnimation(transition)
+        } else {
+            finishSizeReset(from: start)
+        }
+        updateBodyScroller()
+    }
+
+    private func defaultFrame(anchoredAt start: CGRect) -> CGRect {
+        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame
+        let screenHeight = visible?.height ?? .greatestFiniteMagnitude
+        let policy = environment.sizePolicy
+        let height = environment.options().heightMode == .fixed
+            ? policy.manualHeight(defaultFixedHeight, screenHeight: screenHeight)
+            : policy.windowHeight(contentHeight: contentHeight, screenHeight: screenHeight,
+                                  roomBelowTop: visible.map { start.maxY - $0.minY } ?? .greatestFiniteMagnitude)
+        let frame = CGRect(x: start.minX, y: start.maxY - height, width: policy.defaultWidth, height: height)
+        return visible.map { environment.placement.clamped(frame, to: $0) } ?? frame
+    }
+
+    private func finishSizeReset(from start: CGRect) {
+        setSizingFrame(defaultFrame(anchoredAt: start))
+        // 기본 너비로 줄바꿈을 마친 편집기의 실제 높이를 마지막 프레임에 반영한다.
+        root.layoutSubtreeIfNeeded()
+        setSizingFrame(defaultFrame(anchoredAt: start))
+        sizeResetStart = nil
+        recordFrameIfSettled()
+    }
+
     /// 내용 높이에 창 높이를 맞춘다. 한도(화면 높이의 몫, 화면 아래 끝)에 닿으면 거기서 멈추고 본문이 스크롤된다.
     func applyContentHeight(animated: Bool) {
-        guard !isDraggingHeight else { return }
+        guard !isDraggingHeight, sizeResetStart == nil else { return }
         let top = liveResizeTop ?? panel.frame.maxY
         let visible = (panel.screen ?? NSScreen.main)?.visibleFrame
-        let fixedHeight = manualHeight ?? (environment.options().heightMode == .fixed ? defaultHeightAtOpen : nil)
+        let fixedHeight = manualHeight ?? (environment.options().heightMode == .fixed ? defaultFixedHeight : nil)
         if let fixedHeight {
             applyManualHeight(fixedHeight, top: top, screenHeight: visible?.height ?? .greatestFiniteMagnitude)
             return
@@ -47,11 +96,7 @@ extension NoteWindowController: NSWindowDelegate {
         )
         if animated, isShown, panel.isVisible, liveResizeTop == nil, !transition.isInstant {
             guard heightTarget != target.height else { return }
-            heightTransition = transition
-            heightStartedAt = .now
-            if heightAnimation == nil {
-                heightAnimation = Task { [weak self] in await self?.runHeightAnimation() }
-            }
+            startHeightAnimation(transition)
         } else {
             cancelHeightAnimation()
             if panel.frame != target {
@@ -77,9 +122,14 @@ extension NoteWindowController: NSWindowDelegate {
     /// 높이만 바꾼다. 가로 자리와 너비는 그때의 창을 따르므로 움직이는 중에 창을 끌어도 어긋나지 않는다.
     private func setHeight(_ height: CGFloat, top: CGFloat) {
         let frame = panel.frame
+        setSizingFrame(CGRect(x: frame.minX, y: top - height, width: frame.width, height: height))
+    }
+
+    private func setSizingFrame(_ frame: CGRect) {
+        guard frame != panel.frame else { return }
         isSettingHeight = true
         defer { isSettingHeight = false }
-        panel.setFrame(NSRect(x: frame.minX, y: top - height, width: frame.width, height: height), display: true)
+        panel.setFrame(frame, display: true)
         knownHeight = panel.frame.height
     }
 
@@ -92,7 +142,16 @@ extension NoteWindowController: NSWindowDelegate {
         root.scrollView.update(contentHeight: contentHeight, fittingHeight: heightTarget != nil)
     }
 
+    private func startHeightAnimation(_ transition: HeightTransition) {
+        heightTransition = transition
+        heightStartedAt = .now
+        if heightAnimation == nil {
+            heightAnimation = Task { [weak self] in await self?.runHeightAnimation() }
+        }
+    }
+
     private func cancelHeightAnimation() {
+        sizeResetStart = nil
         heightAnimation?.cancel()
         heightAnimation = nil
         heightTransition = nil
@@ -108,7 +167,22 @@ extension NoteWindowController: NSWindowDelegate {
         guard let transition = heightTransition else { return false }
         let elapsed = environment.style.reducesMotion ? transition.duration
             : (instant - heightStartedAt) / .seconds(1)
-        setHeight(transition.height(at: elapsed), top: panel.frame.maxY)
+        if let start = sizeResetStart {
+            if elapsed >= transition.duration {
+                finishSizeReset(from: start)
+            } else {
+                let target = defaultFrame(anchoredAt: start)
+                let progress = transition.curve.progress(at: max(0, elapsed) / transition.duration)
+                func between(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + ((b - a) * progress).rounded() }
+                let height = between(start.height, target.height)
+                setSizingFrame(CGRect(x: between(start.minX, target.minX),
+                                      y: between(start.maxY, target.maxY) - height,
+                                      width: between(start.width, target.width), height: height))
+                root.layoutSubtreeIfNeeded()
+            }
+        } else {
+            setHeight(transition.height(at: elapsed), top: panel.frame.maxY)
+        }
         // 배치 도중 다른 목표가 들어오면 같은 작업의 다음 프레임에서 이어간다.
         guard heightTransition == transition, elapsed >= transition.duration else { return true }
         heightTransition = nil
@@ -124,7 +198,7 @@ extension NoteWindowController: NSWindowDelegate {
     private static var frameInterval: Duration { .milliseconds(8) }
 
     private func recordFrameIfSettled() {
-        guard isShown, heightTarget == nil, liveResizeTop == nil else { return }
+        guard isShown, sizeResetStart == nil, heightTarget == nil, liveResizeTop == nil else { return }
         environment.recorder.recordFrame(noteID, frame: panel.frame)
     }
 

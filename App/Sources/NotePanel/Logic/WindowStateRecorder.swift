@@ -45,6 +45,13 @@ struct WindowStateRecorder {
         write(id) { $0.heightPreference = .fixed(height) }
     }
 
+    func recordDefaultSize(_ id: NoteID, frame: CGRect) {
+        write(id) {
+            $0.heightPreference = .followSetting
+            $0.frame = WindowFrame(frame)
+        }
+    }
+
     func recordPinned(_ id: NoteID, isPinned: Bool) {
         write(id) { $0.isPinned = isPinned }
     }

@@ -298,6 +298,26 @@ import Theme
         #expect(fixture.receivedRoutes.count == 3)
     }
 
+    @Test func resetSizeCommandFollowsTheKeyNoteWithoutAShortcut() throws {
+        defer { fixture.cleanUp() }
+        let (id, _) = try fixture.open(NoteDraft(title: "크기"))
+        let panel = try #require(fixture.notePanels.window(for: id))
+        let menu = MainMenu.make(appName: "Float", table: .standard, dispatcher: fixture.commands)
+        let note = try #require(menu.item(withTitle: "노트")?.submenu)
+        let reset = try #require(note.item(withTitle: "기본 크기로"))
+        fixture.notePanels.isKeyPanel = { $0 === panel }
+        note.update()
+        #expect(!reset.isEnabled && reset.keyEquivalent.isEmpty)
+        var wider = panel.frame
+        wider.size.width += 20
+        panel.setFrame(wider, display: true)
+        note.update()
+        #expect(reset.isEnabled)
+        note.performActionForItem(at: note.index(of: reset))
+        note.update()
+        #expect(!reset.isEnabled)
+    }
+
     @Test func formatAndNoteCommandsFollowKeyWindowSelectionAndPin() throws {
         defer { fixture.cleanUp() }
         let (id, adapter) = try fixture.open(NoteDraft(title: "검증", body: "한글\n```\n코드\n```"))

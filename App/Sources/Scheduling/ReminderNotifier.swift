@@ -4,20 +4,23 @@ import UserNotifications
 
 @MainActor
 public protocol ReminderNotifier: AnyObject {
-    func schedule(_ item: ScheduleItem, noteID: NoteID, requestPermission: Bool) async throws
+    func schedule(_ item: ScheduleItem, noteID: NoteID, fireDate: Date, requestPermission: Bool) async throws
     func cancel(_ item: ScheduleItem, noteID: NoteID)
 }
 
 @MainActor
 public final class FakeReminderNotifier: ReminderNotifier {
     public private(set) var pending: [String: ScheduleItem] = [:]
+    public private(set) var fireDates: [String: Date] = [:]
     public private(set) var permissionRequests = 0
     public init() {}
-    public func schedule(_ item: ScheduleItem, noteID: NoteID, requestPermission: Bool) async throws {
+    public func schedule(_ item: ScheduleItem, noteID: NoteID, fireDate: Date, requestPermission: Bool) async throws {
+        guard fireDate > Date() else { cancel(item, noteID: noteID); return }
+        fireDates[item.id] = fireDate
         if requestPermission { permissionRequests += 1 }
         pending[item.id] = item
     }
-    public func cancel(_ item: ScheduleItem, noteID: NoteID) { pending[item.id] = nil }
+    public func cancel(_ item: ScheduleItem, noteID: NoteID) { pending[item.id] = nil; fireDates[item.id] = nil }
 }
 
 @MainActor
@@ -35,9 +38,9 @@ public final class SystemReminderNotifier: NSObject, ReminderNotifier, UNUserNot
         return value
     }
     private func identifier(_ item: ScheduleItem, _ noteID: NoteID) -> String { "float.\(noteID.rawValue).\(item.id)" }
-    public func schedule(_ item: ScheduleItem, noteID: NoteID, requestPermission: Bool) async throws {
+    public func schedule(_ item: ScheduleItem, noteID: NoteID, fireDate: Date, requestPermission: Bool) async throws {
         // 날짜만 있는 항목은 특정 시각의 알림을 임의로 만들지 않는다.
-        guard !item.isDateOnly, !item.isCompleted, !item.isDeleted, item.start > Date() else {
+        guard !item.isDateOnly, !item.isCompleted, !item.isDeleted, fireDate > Date() else {
             cancel(item, noteID: noteID); return
         }
         let center = center()
@@ -52,7 +55,8 @@ public final class SystemReminderNotifier: NSObject, ReminderNotifier, UNUserNot
         content.title = item.title.isEmpty ? "리마인더" : item.title
         content.sound = .default
         content.userInfo = ["noteID": noteID.rawValue]
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: item.start)
+        guard fireDate > Date() else { cancel(item, noteID: noteID); return }
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
         let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
         try await center.add(UNNotificationRequest(identifier: identifier(item, noteID), content: content, trigger: trigger))
     }

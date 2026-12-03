@@ -63,13 +63,13 @@ import Scheduling
         }
     }
 
-    @Test func imminentMenuShowsTheCurrentDefaultAndSavesTheSelectedValue() throws {
+    @Test func alertMenuShowsTheCurrentDefaultAndSavesTheSelectedValue() throws {
         try fixture { model, store, id in
             let item = ScheduleItem(start: now)
             try store.update(id) { $0.schedules = [item] }
             model.reload()
             model.select(item.id)
-            model.displayOptions.imminentLeadTime = 3600
+            model.displayOptions.alertDefaults.reminder = .minutes(60)
             let host = NSHostingView(rootView: ScheduleDetail(model: model, item: item, theme: try Theme.bundled()))
             let window = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: .borderless,
                                  backing: .buffered, defer: false)
@@ -77,19 +77,40 @@ import Scheduling
             defer { window.contentView = nil }
             host.layoutSubtreeIfNeeded()
             @MainActor func find(_ view: NSView) -> NSButton? {
-                if let button = view as? NSButton, button.accessibilityLabel() == "임박 표시" { return button }
+                if let button = view as? NSButton, button.accessibilityLabel() == "알림" { return button }
                 return view.subviews.lazy.compactMap(find).first
             }
             let button = try #require(find(host))
             let menu = try #require(button.menu)
             #expect(button.title == "기본(1시간 전)")
-            #expect(menu.items.map(\.title) == ["기본(1시간 전)", "", "10분 전", "15분 전", "30분 전", "1시간 전"])
+            #expect(menu.items.map(\.title) == ["기본(1시간 전)", "", "없음", "정시", "5분 전", "10분 전", "15분 전", "30분 전", "1시간 전", "1일 전"])
             #expect(menu.items[1].isSeparatorItem && menu.items[0].state == .on)
-            menu.performActionForItem(at: 3)
-            #expect(try store.load(id).schedules.first?.imminentLeadMinutes == .fifteen)
+            menu.performActionForItem(at: 6)
+            #expect(try store.load(id).schedules.first?.alert == .minutes(15))
             menu.performActionForItem(at: 0)
-            #expect(try store.load(id).schedules.first?.imminentLeadMinutes == nil)
+            #expect(try store.load(id).schedules.first?.alert == nil)
         }
+    }
+
+    @Test func externalAlertAppearsInOrderWithItsOwnCheckmark() throws {
+        let popup = ValuePopup.alert(label: "알림", selection: .minutes(120), defaultLabel: "기본(15분 전)",
+                                     theme: try Theme.bundled()) { _ in }
+        let host = NSHostingView(rootView: popup)
+        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                            styleMask: .borderless, backing: .buffered, defer: false)
+        panel.contentView = host
+        defer { panel.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func button(in view: NSView) -> NSButton? {
+            if let button = view as? NSButton { return button }
+            return view.subviews.lazy.compactMap(button(in:)).first
+        }
+        let button = try #require(button(in: host))
+        let menu = try #require(button.menu)
+        #expect(button.title == "2시간 전")
+        #expect(menu.items.suffix(3).map(\.title) == ["1시간 전", "2시간 전", "1일 전"])
+        #expect(menu.items.filter { $0.state == .on }.map(\.title) == ["2시간 전"])
+        #expect(ScheduleAlert.minutes(2880).label == "2일 전" && ScheduleAlert.minutes(75).label == "75분 전")
     }
 
     @Test func scheduleFieldGeometry() throws {
@@ -245,7 +266,7 @@ import Scheduling
             let centers = model.previewCenters
             print("행 중심", centers)
             for (icon, label) in [("titleDot", "title"), ("clock", "~"), ("sun.max", "종일"), ("sun.max", "switch"),
-                                  ("calendar", "calendarValue"), ("timer", "임박 표시"), ("timer", "leadValue"),
+                                  ("calendar", "calendarValue"), ("bell", "알림"), ("bell", "alertValue"),
                                   ("text.alignleft", "본문 1번째 줄")] {
                 let first = try #require(centers[icon])
                 let second = try #require(centers[label])

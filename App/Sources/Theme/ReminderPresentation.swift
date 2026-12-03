@@ -97,9 +97,11 @@ public struct ReminderPresentation: Hashable, Sendable {
     public var textStyle: TextStyle { status == .imminent ? .uiStrong : .ui }
     public var isRinging: Bool { status == .imminent && !isEvent }
 
-    public static func status(reminder: Date, now: Date, leadTime: TimeInterval) -> Status {
+    private static let imminentLeadTime: TimeInterval = 30 * 60
+
+    private static func status(reminder: Date, now: Date) -> Status {
         if now >= reminder { return .overdue }
-        return reminder.timeIntervalSince(now) <= leadTime ? .imminent : .scheduled
+        return reminder.timeIntervalSince(now) <= imminentLeadTime ? .imminent : .scheduled
     }
 
     package static func status(item: ScheduleItem, now: Date, options: NoteDisplayOptions, calendar: Calendar) -> Status {
@@ -110,7 +112,7 @@ public struct ReminderPresentation: Hashable, Sendable {
             return item.todo == nil ? .ended : .overdue
         }
         if item.isDateOnly { return start < calendar.startOfDay(for: now) ? .overdue : .scheduled }
-        return status(reminder: start, now: now, leadTime: item.imminentLeadMinutes?.seconds ?? options.imminentLeadTime)
+        return status(reminder: start, now: now)
     }
 
     /// 표시가 달라지는 다음 시각. 그때 다시 그린다.
@@ -125,8 +127,7 @@ public struct ReminderPresentation: Hashable, Sendable {
     ) -> Date? {
         guard !item.isCompleted && !item.isDeleted else { return nil }
         let reminder = item.start
-        let leadTime = item.imminentLeadMinutes?.seconds ?? options.imminentLeadTime
-        var candidates = item.isDateOnly ? [] : [reminder.addingTimeInterval(-leadTime), reminder]
+        var candidates = item.isDateOnly ? [] : [reminder.addingTimeInterval(-imminentLeadTime), reminder]
         if let end = item.end { candidates.append(end) }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
             candidates.append(tomorrow)

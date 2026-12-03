@@ -42,14 +42,14 @@ import Theme
         #expect(shown.isRinging)
     }
 
-    @Test func itemLeadControlsImminenceAndRefreshUntilResetToDefault() {
+    @Test func alertDoesNotChangeTheWarningBoundaryOrRefresh() {
         let start = date(16, 15), now = date(16, 14, 35)
-        let options = NotePanelDisplayOptions(imminentLeadTime: 3600)
-        var item = ScheduleItem(start: start, imminentLeadMinutes: .fifteen)
+        let options = NotePanelDisplayOptions()
+        var item = ScheduleItem(start: start, alert: .minutes(15))
         func shown() -> ReminderPresentation { ReminderPresentation(item: item, now: now, options: options, calendar: calendar) }
         func next() -> Date? { ReminderPresentation.nextRefresh(item: item, now: now, options: options, calendar: calendar) }
-        #expect(shown().status == .scheduled && next() == date(16, 14, 45))
-        item.imminentLeadMinutes = nil
+        #expect(shown().status == .imminent && next() == start)
+        item.alert = .off
         #expect(shown().status == .imminent && next() == start)
         item.isDateOnly = true
         #expect(shown().status == .scheduled && next() == date(17, 0))

@@ -157,6 +157,7 @@ public final class EventKitBridge: CalendarBridge {
             result.start = date; result.end = nil; result.isDateOnly = due.hour == nil
             result.isCompleted = reminder.isCompleted
         }
+        if !result.isDateOnly { result.alert = CalendarAlarms.first(value.alarms, start: result.start) }
         return result
     }
     public func save(_ item: ScheduleItem) throws -> ScheduleItem {
@@ -186,6 +187,7 @@ public final class EventKitBridge: CalendarBridge {
         value.title = item.title
         if let event = value as? EKEvent {
             event.startDate = item.start; event.endDate = item.end; event.isAllDay = item.isDateOnly
+            if let alarms = CalendarAlarms.replacement(for: item, existing: event.alarms) { event.alarms = alarms }
             try store.save(event, span: .thisEvent, commit: true)
         } else if let reminder = value as? EKReminder {
             var parts = Calendar.current.dateComponents(item.isDateOnly ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: item.start)
@@ -194,7 +196,7 @@ public final class EventKitBridge: CalendarBridge {
             reminder.startDateComponents = parts
             reminder.dueDateComponents = parts
             reminder.isCompleted = item.isCompleted
-            reminder.alarms = item.isDateOnly || item.isCompleted ? [] : [EKAlarm(absoluteDate: item.start)]
+            if let alarms = CalendarAlarms.replacement(for: item, existing: reminder.alarms) { reminder.alarms = alarms }
             try store.save(reminder, commit: true)
         }
         if let existing, !isSameKind {

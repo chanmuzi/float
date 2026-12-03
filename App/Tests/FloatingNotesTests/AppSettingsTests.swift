@@ -174,19 +174,21 @@ import Theme
 }
 
 extension AppSettingsTests {
-    @Test @MainActor func imminentLeadDefaultsRoundTripAndApplyImmediately() throws {
-        for json in ["{}", #"{"imminentLeadMinutes":77}"#, #"{"imminentLeadMinutes":"15"}"#] {
-            #expect(try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)).imminentLeadMinutes == .thirty)
+    @Test @MainActor func alertDefaultsRoundTripAndApplyImmediately() throws {
+        for json in ["{}", #"{"imminentLeadMinutes":77}"#, #"{"imminentLeadMinutes":"15"}"#, #"{"eventAlert":120,"reminderAlert":"unknown"}"#] {
+            let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+            #expect(settings.eventAlert == .minutes(15) && settings.reminderAlert == .minutes(0))
         }
         defer { cleanUp() }
         let settings = try AppSettingsStore(stateDirectory: directory)
-        var applied: TimeInterval?
+        var applied: ScheduleAlertDefaults?
         SettingsApplication.follow(settings, theme: try Theme.bundled(), appearanceOverride: nil,
-            setAppearance: { _ in }, applyDisplay: { display, _ in applied = display.imminentLeadTime }, showMenuIcon: { _ in })
-        #expect(applied == 1800)
-        try settings.update { $0.imminentLeadMinutes = .sixty }
-        #expect(applied == 3600)
-        #expect(try AppSettingsStore(stateDirectory: directory).settings.imminentLeadMinutes == .sixty)
+            setAppearance: { _ in }, applyDisplay: { display, _ in applied = display.alertDefaults }, showMenuIcon: { _ in })
+        try settings.update { $0.eventAlert = .off; $0.reminderAlert = .minutes(30) }
+        #expect(applied?.event == .off && applied?.reminder == .minutes(30))
+        #expect(try AppSettingsStore(stateDirectory: directory).settings.alertDefaults == applied)
+        let json = try String(contentsOf: directory.appendingPathComponent("app-settings.json"), encoding: .utf8)
+        #expect(!json.contains("imminentLeadMinutes"))
     }
     @Test func scheduleFormatDefaultsAndRoundTrips() throws {
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).scheduleDateFormat == "relative")

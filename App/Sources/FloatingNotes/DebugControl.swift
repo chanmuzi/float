@@ -317,9 +317,9 @@ final class DebugControl {
                 }
             }
         case ("reminder-close", _, _): reminderEditor?.close()
-        case ("reminder-lead-menu", let name?, _) where isPassive,
+        case ("reminder-alert-menu", let name?, _) where isPassive,
              ("reminder-calendar-menu", let name?, _) where isPassive:
-            let menuLabel = words.first == "reminder-calendar-menu" ? "캘린더" : "임박 표시"
+            let menuLabel = words.first == "reminder-calendar-menu" ? "캘린더" : "알림"
             guard let root = reminderEditor?.contentView, let parent = root.window,
                   let button = DebugInputVerification.descendant(in: root, matching: {
                       $0 is NSButton && $0.accessibilityLabel() == menuLabel

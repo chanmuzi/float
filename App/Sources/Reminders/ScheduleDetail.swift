@@ -8,7 +8,7 @@ struct ScheduleDetail: View {
     @Bindable var model: ReminderEditorModel
     let item: ScheduleItem
     let theme: Theme
-    private enum Field: Hashable { case title, day, start, end, allDay, calendar, imminentLead }
+    private enum Field: Hashable { case title, day, start, end, allDay, calendar, alert }
     @Environment(\.displayScale) private var displayScale
     @State private var lastFocus: Field = .title
     @FocusState private var focus: Field?
@@ -88,14 +88,13 @@ struct ScheduleDetail: View {
                     if let id { model.chooseCalendar(id) }
                 }.measureScheduleCenter("calendarValue").disabled(choices.isEmpty).focused($focus, equals: .calendar)
             }
-            if model.showsImminentLead {
-                row("timer") {
-                    label("임박 표시").foregroundStyle(theme.color(.text2))
+            if model.showsAlert {
+                row("bell") {
+                    label("알림").foregroundStyle(theme.color(.text2))
                     Spacer()
-                    ValuePopup(label: "임박 표시", value: item.imminentLeadMinutes?.label ?? model.defaultLeadLabel,
-                               theme: theme, makeMenu: makeLeadMenu) { choice in
-                        model.chooseImminentLead(ImminentLead(rawValue: choice.tag))
-                    }.measureScheduleCenter("leadValue").focused($focus, equals: .imminentLead)
+                    ValuePopup.alert(label: "알림", selection: item.alert, defaultLabel: model.defaultAlertLabel,
+                                     theme: theme, choose: model.chooseAlert)
+                        .measureScheduleCenter("alertValue").focused($focus, equals: .alert)
                 }
             }
             if let line = item.inlineSource?.line ?? item.todo?.line, line >= 0 {
@@ -109,7 +108,7 @@ struct ScheduleDetail: View {
             .background(DetailTabOrder(model: model) { backward in
                 let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
                 let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
-                    + (model.showsImminentLead ? [.imminentLead] : [])
+                    + (model.showsAlert ? [.alert] : [])
                 let current = focus ?? lastFocus
                 let index = fields.firstIndex(of: current) ?? 0
                 let next = fields[(index + (backward ? -1 : 1) + fields.count) % fields.count]
@@ -127,25 +126,6 @@ struct ScheduleDetail: View {
             }
             .onAppear { focus = .title }
             .onChange(of: focus) { _, next in if let next { lastFocus = next } }
-    }
-
-    private func makeLeadMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.minimumWidth = theme.component(.noteMenuWidth)
-        func append(_ lead: ImminentLead?) {
-            let title = lead?.label ?? model.defaultLeadLabel
-            let choice = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            let selected = item.imminentLeadMinutes == lead
-            choice.state = selected ? .on : .off
-            choice.tag = lead?.rawValue ?? 0
-            choice.view = PickerMenuRow(theme: theme, text: title, dot: nil, selected: selected, width: menu.minimumWidth)
-            menu.addItem(choice)
-        }
-        append(nil)
-        menu.addItem(MenuSeparatorView.item(theme: theme))
-        ImminentLead.allCases.forEach { append($0) }
-        return menu
     }
 
     private var markerColor: Color {

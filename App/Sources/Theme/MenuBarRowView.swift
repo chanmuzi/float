@@ -6,7 +6,7 @@ package final class MenuBarRowView: NSView {
     private let theme: Theme
     private let highlightView = NSView()
     private let iconView = NSImageView()
-    private let label = NSTextField(labelWithString: "")
+    private let label = MenuText(labelWithString: "")
     private var isShowingHighlight = false
 
     /// - Parameter isEnabled: 거짓이면 고를 수 없는 줄이다. 글자와 아이콘이 `text-3`이고 `hover` 바탕이 깔리지 않는다.
@@ -41,18 +41,14 @@ package final class MenuBarRowView: NSView {
         super.layout()
         let edge = theme.space(.sp1)
         let icon = theme.component(.iconLarge)
-        func centered(x: CGFloat, width: CGFloat, height: CGFloat) -> NSRect {
-            NSRect(x: x, y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
-        }
         highlightView.frame = bounds.insetBy(dx: edge, dy: 0)
         let contentX = edge + theme.space(.sp2)
-        iconView.frame = theme.symbolFrame(centered(x: contentX, width: icon, height: icon))
-        // 아이콘이 없는 줄(종료)도 글자는 같은 자리에서 시작한다.
-        let labelX = contentX + icon + theme.space(.sp2)
-        label.frame = centered(
-            x: labelX, width: max(0, bounds.width - contentX - labelX),
-            height: label.intrinsicContentSize.height.rounded(.up)
-        )
+        iconView.frame = theme.symbolFrame(NSRect(x: contentX, y: bounds.midY - icon / 2, width: icon, height: icon))
+        // 기본 글자 칸의 양쪽 여백과 아이콘이 없는 줄(종료)의 시작점을 유지한다.
+        let textInset = edge / 2
+        let labelX = contentX + icon + theme.space(.sp2) + textInset
+        label.frame = NSRect(x: labelX, y: bounds.minY, width: max(0, bounds.width - contentX - textInset - labelX),
+                             height: bounds.height)
     }
 
     /// 메뉴가 고른 줄을 바꾸면 다시 그리라는 요청이 온다. 그때 바탕을 `dur` 동안 바꾼다(규칙 8).

@@ -87,6 +87,17 @@ nonisolated extension EditorCommands {
         }
     }
 
+    /// 링크의 양 끝에 겹쳐 보이는 자리에서는 링크 밖에 입력한다.
+    /// 안쪽 서식의 기호만 사이에 있는 경우에도 링크만 벗어나고 바깥 서식은 유지한다.
+    static func insertionPosition(_ position: Int, in line: MarkdownLine) -> Int {
+        for span in line.spans where isLink(span.kind) && span.openMarker.length > 0
+            && span.range.location < position && position < NSMaxRange(span.range) {
+            if line.visualStart(from: position) <= span.range.location { return span.range.location }
+            if line.visualEnd(from: position) >= NSMaxRange(span.range) { return NSMaxRange(span.range) }
+        }
+        return position
+    }
+
     /// 그 위치가 링크 글자(`[글자](주소)`의 글자) 안인지. 거기서 친 `]`는 백슬래시로 막아 넣는다
     /// (그대로 넣으면 링크가 그 자리에서 끝나 나머지가 글자로 드러난다).
     static func isInsideLinkText(_ doc: MarkdownDocument, at position: Int) -> Bool {
@@ -166,6 +177,8 @@ nonisolated extension EditorCommands {
     ///   닫는 기호가 시작하는 자리.
     static func preparedForPaste(_ doc: MarkdownDocument, _ source: PasteSource, replacing selection: NSRange, runEnd: Int? = nil) -> PasteSource {
         let line = doc.line(at: selection.location)
+        let selection = selection.length == 0
+            ? NSRange(location: insertionPosition(selection.location, in: line), length: 0) : selection
         var prepared = source
         let text = source.text
         let fragment = MarkdownDocument(text)

@@ -19,15 +19,24 @@ extension EditorController {
             || EditorCommands.spaceTrigger(candidate, selection: NSRange(location: caret, length: 0)) != nil
     }
 
+    /// 조합할 자리를 마련하기 전의 선택을 첫 조합 글자와 같은 되돌리기 단계에 남긴다.
+    func startComposition(_ insertMarkedText: () -> Void) {
+        let original = history.open == nil ? textView.selectedRange() : nil
+        prepareForComposition()
+        insertMarkedText()
+        if let original { history.open?.selectionBefore = original }
+    }
+
     /// 조합이 시작되기 직전. 조합 중에는 원문을 고쳐 쓸 수 없으므로(조합이 끊긴다) 그 전에 자리를 만든다:
     /// 선택을 덮어쓰는 조합이면 선택을 먼저 기호와 함께 지우고, 정해 둔 서식이 있으면 빈 기호 쌍을 넣는다.
-    func prepareForComposition() {
+    private func prepareForComposition() {
         guard !isApplyingEdit, !isReplayingUndo, !isEndingComposition, textView.isEditable else { return }
         swallowsCodeTriggerKey = false
         codeTag = nil
         let absorb = absorbRun
         absorbRun = nil
         let original = clamped(textView.selectedRange())
+        let marks = currentTypingMarks()
         let selection = EditorCommands.normalized(document, original, replacement: "가")
         if selection != original { setSelection(selection) }
         // 글자로 덮어쓸 때와 같은 규칙이다: 그대로 덮어써도 되는 선택(구간의 글자를 모두 고른 경우 등)은
@@ -71,7 +80,7 @@ extension EditorController {
             pendingAbsorb = (absorb.closeStart, text.substring(to: text.length - closes), text.substring(from: text.length - closes))
             return
         }
-        guard let marks = currentTypingMarks() else { return }
+        guard let marks else { return }
         typingMarks = nil
         guard let edit = EditorCommands.materialize(document, caret: caret.location, marks: marks) else { return }
         if edit.replacement.isEmpty {

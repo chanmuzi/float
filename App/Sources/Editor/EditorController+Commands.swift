@@ -596,7 +596,7 @@ extension EditorController: NSTextViewDelegate {
         let line = document.line(at: caret.location)
         var spaceStart = caret.location
         while spaceStart > line.contentStart, InlineParser.isWhitespace(document.units[spaceStart - 1]) { spaceStart -= 1 }
-        let closeStart = line.visualStart(from: spaceStart)
+        let closeStart = EditorCommands.insertionPosition(line.visualStart(from: spaceStart), in: line)
         guard spaceStart < caret.location, closeStart < spaceStart, line.marker(endingAt: spaceStart)?.isOpen == false else { return }
         absorbRun = (closeStart, caret.location, documentVersion)
     }

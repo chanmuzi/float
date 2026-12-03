@@ -21,7 +21,10 @@ nonisolated extension EditorCommands {
             if upper == lower { upper = escape.range.location }
             lower = escape.range.location
         }
-        guard upper > lower else { return NSRange(location: lower, length: 0) }
+        guard upper > lower else {
+            let position = replacement.isEmpty ? lower : insertionPosition(lower, in: first)
+            return NSRange(location: position, length: 0)
+        }
         if let escape = doc.line(at: upper).escape(splitAt: upper), escape.range.location >= lower {
             upper = escape.range.location
         }

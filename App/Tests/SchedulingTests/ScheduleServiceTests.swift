@@ -66,32 +66,32 @@ import Scheduling
         #expect(read.schedules.isEmpty)
         #expect(read.body == "[ ] 원문\n다른 글" && read.title == "노트 제목")
     }
-    @Test func editorImminenceChoiceStaysLocalAndCanFollowTheDefaultAgain() async throws {
+    @Test func editorAlertSyncsAndCanFollowTheDefaultAgain() async throws {
         let f = try Fixture(); defer { f.close() }
-        let item = ScheduleItem(start: future, imminentLeadMinutes: .fifteen)
+        let item = ScheduleItem(start: future, alert: .minutes(15))
         let note = try f.create(NoteDraft(schedules: [item]))
         await f.service.flush()
         let editor = try f.editor(note.id)
-        #expect(editor.showsImminentLead && editor.defaultLeadLabel == "기본(30분 전)")
-        editor.displayOptions.imminentLeadTime = 3600
-        #expect(editor.defaultLeadLabel == "기본(1시간 전)")
+        #expect(editor.showsAlert && editor.defaultAlertLabel == "기본(정시)")
+        editor.displayOptions.alertDefaults.reminder = .minutes(60)
+        #expect(editor.defaultAlertLabel == "기본(1시간 전)")
         let remote = try #require(f.bridge.items[item.id])
-        #expect(remote.imminentLeadMinutes == nil)
-        let saves = f.bridge.saves, reads = f.bridge.reads
-        editor.chooseImminentLead(.ten)
+        #expect(remote.alert == .minutes(15))
+        let saves = f.bridge.saves
+        editor.chooseAlert(.minutes(10))
         await f.service.flush()
-        #expect(try f.notes.load(note.id).schedules.first?.imminentLeadMinutes == .ten)
-        #expect(f.bridge.saves == saves && f.bridge.reads == reads)
+        #expect(try f.notes.load(note.id).schedules.first?.alert == .minutes(10))
+        #expect(f.bridge.saves == saves + 1 && f.bridge.items[item.id]?.alert == .minutes(10))
         f.bridge.changeExternally(item.id) { $0.title = "바깥 수정" }
         await f.service.flush()
         editor.reload()
-        #expect(editor.selectedItem?.title == "바깥 수정" && editor.selectedItem?.imminentLeadMinutes == .ten)
-        editor.chooseImminentLead(nil)
-        #expect(try f.notes.load(note.id).schedules.first?.imminentLeadMinutes == nil)
+        #expect(editor.selectedItem?.title == "바깥 수정" && editor.selectedItem?.alert == .minutes(10))
+        editor.chooseAlert(nil)
+        #expect(try f.notes.load(note.id).schedules.first?.alert == nil)
         editor.dateOnly = true
-        #expect(editor.save() && !editor.showsImminentLead)
-        editor.chooseImminentLead(.ten)
-        #expect(try f.notes.load(note.id).schedules.first?.imminentLeadMinutes == nil)
+        #expect(editor.save() && !editor.showsAlert)
+        editor.chooseAlert(.minutes(10))
+        #expect(try f.notes.load(note.id).schedules.first?.alert == nil)
         await f.service.flush()
     }
 
@@ -566,5 +566,113 @@ extension ScheduleServiceTests {
         await f.service.flush()
         #expect(Set(f.bridge.items.keys) == [next.id])
         #expect(f.notifier.pending.isEmpty && f.bridge.authorizationPromptAttempts.isEmpty)
+    }
+}
+
+extension ScheduleServiceTests {
+    @Test func firstReadImportsLegacyAlarmsWithoutWritingToTheCalendar() async throws {
+        let f = try fixture(); defer { f.close() }
+        let values: [ScheduleAlert] = [.minutes(15), .off, .minutes(120), .minutes(15), .minutes(120), .off]
+        let items = values.indices.map { index in
+            var item = ScheduleItem(start: future, end: index == 5 ? nil : future.addingTimeInterval(3600),
+                                    isDateOnly: index >= 4, alert: index == 3 ? .minutes(15) : nil)
+            item.link = .init(localID: item.id, externalID: item.id, kind: item.kind)
+            item.syncedAt = item.modified
+            item.syncBaseline = item.value
+            var remote = item
+            remote.alert = values[index]
+            f.bridge.items[item.id] = remote
+            return item
+        }
+        let note = try f.notes.create(NoteDraft(schedules: items))
+        await f.service.flush()
+        let read = try f.notes.load(note.id).schedules
+        #expect(read.map(\.alert) == [nil, .off, .minutes(120), .minutes(15), nil, nil])
+        #expect(f.bridge.saves == 0 && f.bridge.authorizationPromptAttempts.isEmpty)
+        f.bridge.changeExternally(items[2].id) { $0.alert = .minutes(15) }
+        await f.service.flush()
+        #expect(try f.notes.load(note.id).schedules[2].alert == .minutes(15))
+    }
+
+    @Test func alarmOnlyConflictUsesTheLastModificationTime() async throws {
+        let f = try fixture(); defer { f.close() }
+        let item = ScheduleItem(start: future)
+        let note = try f.create(NoteDraft(schedules: [item]))
+        await f.service.flush()
+        let later = Date().addingTimeInterval(60)
+        f.bridge.items[item.id]?.alert = .minutes(120)
+        f.bridge.items[item.id]?.modified = later
+        try f.notes.update(note.id) { $0.schedules[0].alert = .off; $0.schedules[0].modified = Date() }
+        await f.service.flush()
+        #expect(try f.notes.load(note.id).schedules[0].alert == .minutes(120))
+        f.bridge.items[item.id]?.alert = .off
+        f.bridge.items[item.id]?.modified = later
+        try f.notes.update(note.id) { $0.schedules[0].alert = .minutes(10); $0.schedules[0].modified = later.addingTimeInterval(60) }
+        await f.service.flush()
+        #expect(f.bridge.items[item.id]?.alert == .minutes(10))
+        #expect(f.logs.filter { $0.contains("충돌") }.count == 2)
+    }
+
+    @Test func defaultChangeWritesOnlyUpcomingTimedLinkedItemsUsingThatDefault() async throws {
+        let f = try fixture(); defer { f.close() }
+        let end = future.addingTimeInterval(3600)
+        let event = ScheduleItem(start: future, end: end)
+        let items = [event, ScheduleItem(start: future), ScheduleItem(start: future, end: end, isDateOnly: true),
+                     ScheduleItem(start: future, end: end, alert: .off), ScheduleItem(start: future, end: end, isCompleted: true),
+                     ScheduleItem(start: .distantPast, end: .distantPast.addingTimeInterval(3600)),
+                     ScheduleItem(id: "legacy-local", start: future, end: end)]
+        let note = try f.notes.create(NoteDraft(schedules: items))
+        await f.service.flush()
+        let saves = f.bridge.saves, reads = f.bridge.reads
+        f.service.alertDefaults.event = .minutes(30)
+        await f.service.flush()
+        #expect(f.bridge.saves == saves + 1 && f.bridge.reads == reads + 1)
+        #expect(f.bridge.items[event.id]?.alert == .minutes(30))
+        #expect(try f.notes.load(note.id).schedules[0].alert == nil)
+        #expect(f.bridge.items["legacy-local"] == nil && f.bridge.authorizationPromptAttempts.isEmpty)
+        f.bridge.failure = .readOnly
+        try f.notes.update(note.id) { $0.schedules[0].isDeleted = true }
+        await f.service.flush()
+        let readsAfterDeletion = f.bridge.reads
+        f.service.alertDefaults.event = .off
+        await f.service.flush()
+        #expect(f.bridge.reads == readsAfterDeletion && f.bridge.saves == saves + 1)
+    }
+
+    @Test func fallbackUsesTheEffectiveAlarmAndCancelsOffOrExpiredRequests() async throws {
+        let f = try fixture(); defer { f.close() }
+        f.bridge.failure = .readOnly
+        let event = ScheduleItem(start: future, end: future.addingTimeInterval(3600))
+        let note = try f.create(NoteDraft(schedules: [event]))
+        await f.service.flush()
+        #expect(f.notifier.fireDates[event.id] == future.addingTimeInterval(-900))
+        let prompts = f.notifier.permissionRequests
+        f.service.alertDefaults.event = .off
+        await f.service.flush()
+        #expect(f.notifier.fireDates.isEmpty && f.notifier.permissionRequests == prompts)
+        try f.notes.update(note.id) { $0.schedules[0].alert = .minutes(120) }
+        await f.service.flush()
+        #expect(f.notifier.fireDates[event.id] == future.addingTimeInterval(-7200))
+        try f.notes.update(note.id) { $0.schedules[0].start = Date().addingTimeInterval(30) }
+        await f.service.flush()
+        #expect(f.notifier.fireDates.isEmpty)
+    }
+
+    @Test func convertingKindsKeepsTheOverrideOrFollowsTheNewDefault() async throws {
+        let f = try fixture(); defer { f.close() }
+        let items = [ScheduleItem(start: future), ScheduleItem(start: future, alert: .minutes(120))]
+        let note = try f.create(NoteDraft(schedules: items))
+        await f.service.flush()
+        let editor = try f.editor(note.id)
+        for item in items {
+            editor.select(item.id)
+            editor.hasEnd = true
+            editor.end = future.addingTimeInterval(3600)
+            #expect(editor.save())
+            await f.service.flush()
+        }
+        #expect(f.bridge.items[items[0].id]?.alert == .minutes(15))
+        #expect(f.bridge.items[items[1].id]?.alert == .minutes(120))
+        #expect(try f.notes.load(note.id).schedules.map(\.alert) == [nil, .minutes(120)])
     }
 }

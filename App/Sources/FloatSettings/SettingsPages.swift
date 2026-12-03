@@ -50,7 +50,8 @@ extension SettingsView {
         card {
             setting("날짜 표시", \.scheduleDateFormat, [("relative", "내일 오후 3:00"), ("absolute", "11월 19일 오후 3:00")])
             setting("시간 형식", \.clockFormat, [("twelveHour", "3:00 PM"), ("koreanMeridiem", "오후 3:00"), ("twentyFourHour", "15:00")])
-            setting("임박 표시", \.imminentLeadMinutes, ImminentLead.allCases.map { ($0, $0.label) })
+            alertSetting("일정 알림", \.eventAlert)
+            alertSetting("리마인더 알림", \.reminderAlert)
             ForEach([ScheduleItem.Kind.event, .reminder], id: \.self) { kind in
                 if let menu = model.menus[kind] {
                     let title = kind == .event ? "기본 캘린더" : "미리 알림 목록"
@@ -69,6 +70,14 @@ extension SettingsView {
             }
         }
     }
+    private func alertSetting(_ title: String, _ key: WritableKeyPath<SettingsValues, ScheduleAlert>) -> some View {
+        row(title) {
+            ValuePopup.alert(label: title, selection: model.values[keyPath: key], theme: theme, inSettings: true) { alert in
+                if let alert { model.change { $0[keyPath: key] = alert } }
+            }
+        }
+    }
+
 }
 
 private struct FontSlider: NSViewRepresentable {

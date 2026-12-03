@@ -37,20 +37,17 @@ public struct NoteDisplayOptions: Hashable, Sendable {
     public var space: SpaceDisplay
     public var reminder: ReminderDisplay
     public var clock: ClockFormat
-    /// 시각 지정 리마인더와 일정이 임박해지는 시작 전 시간(초). 기본 30분(D-298).
-    public var imminentLeadTime: TimeInterval
+    public var alertDefaults = ScheduleAlertDefaults()
 
     public init(
         dateFormat: DateFormat = .relative,
         space: SpaceDisplay = .icon,
         reminder: ReminderDisplay = .time,
-        clock: ClockFormat = .koreanMeridiem,
-        imminentLeadTime: TimeInterval = ImminentLead.thirty.seconds
+        clock: ClockFormat = .koreanMeridiem
     ) {
         self.dateFormat = dateFormat
         self.space = space
         self.reminder = reminder
         self.clock = clock
-        self.imminentLeadTime = imminentLeadTime
     }
 }

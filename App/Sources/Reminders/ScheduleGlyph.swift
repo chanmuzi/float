@@ -7,6 +7,15 @@ struct ScheduleGlyph: View {
     let theme: Theme
 
     var body: some View {
+        if symbol == "bell" {
+            Image(systemName: "bell")
+                .font(.system(size: theme.component(.menuIcon), weight: .regular))
+                .frame(width: theme.component(.menuIcon), height: theme.component(.menuIcon))
+                .accessibilityHidden(true)
+        } else { drawnGlyph }
+    }
+
+    private var drawnGlyph: some View {
         Canvas { context, size in
             let scale = size.width / 16
             context.scaleBy(x: scale, y: scale)
@@ -31,10 +40,6 @@ struct ScheduleGlyph: View {
                 path.addRoundedRect(in: CGRect(x: 2.2, y: 3, width: 11.6, height: 10.8), cornerSize: .init(width: 1.6, height: 1.6))
                 line(.init(x: 2.2, y: 6.3), .init(x: 13.8, y: 6.3))
                 for x in [5.5, 10.5] { line(.init(x: x, y: 1.6), .init(x: x, y: 4)) }
-            case "timer":
-                path.addEllipse(in: CGRect(x: 2.7, y: 3.7, width: 10.6, height: 10.6))
-                line(.init(x: 8, y: 9), .init(x: 8, y: 6.3))
-                line(.init(x: 6.4, y: 1.8), .init(x: 9.6, y: 1.8))
             case "text.alignleft":
                 for y in [4.4, 8, 11.6] { line(.init(x: 2.6, y: y), .init(x: y > 8 ? 9 : 13.4, y: y)) }
             case "chevron.left":

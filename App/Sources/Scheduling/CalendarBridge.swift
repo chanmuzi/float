@@ -131,6 +131,7 @@ public final class FakeCalendarBridge: CalendarBridge {
         guard access(for: item.kind) == .available else { throw CalendarBridgeError.denied }
         guard var remote = items[item.link?.externalID ?? item.id] else { return nil }
         // 외부 저장소의 식별자는 그대로여도 소유 노트와 로컬 항목 ID는 복구 때 바뀔 수 있다.
+        remote.alert = remote.isDateOnly ? item.alert : remote.alert ?? .off
         remote.id = item.id
         remote.todo = item.todo
         remote.inlineSource = item.inlineSource
@@ -151,6 +152,9 @@ public final class FakeCalendarBridge: CalendarBridge {
         }
         saved.modified = Date()
         saved.pendingCalendarID = nil
+        if item.isDateOnly && item.kind == .event { saved.alert = items[externalID]?.alert }
+        else if item.isDateOnly || (item.kind == .reminder && item.isCompleted) { saved.alert = .off }
+        else { saved.alert = item.alert ?? ScheduleAlertDefaults()[item.kind] }
         items[externalID] = saved
         saves += 1
         return saved

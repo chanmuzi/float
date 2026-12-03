@@ -15,7 +15,14 @@ package nonisolated struct SettingsValues: Codable, Equatable, Sendable {
     package var checkbox = "box"
     package var spaceDisplay = "icon"
     package var reminderDisplay = "time"
-    package var imminentLeadMinutes = ImminentLead.thirty
+    package var eventAlert = ScheduleAlertDefaults().event
+    package var reminderAlert = ScheduleAlertDefaults().reminder
+    package var alertDefaults: ScheduleAlertDefaults {
+        var defaults = ScheduleAlertDefaults()
+        defaults.event = eventAlert
+        defaults.reminder = reminderAlert
+        return defaults
+    }
     package var clockFormat = "koreanMeridiem"
     package var showsNoteAgent = true
     package var showsCornerAgent = false
@@ -70,7 +77,13 @@ package nonisolated struct SettingsValues: Codable, Equatable, Sendable {
         agentModel = try container.decodeIfPresent(String.self, forKey: .agentModel) ?? "auto"
         spaceDisplay = try container.decodeIfPresent(String.self, forKey: .spaceDisplay) ?? "icon"
         reminderDisplay = try container.decodeIfPresent(String.self, forKey: .reminderDisplay) ?? "time"
-        imminentLeadMinutes = (try? container.decode(ImminentLead.self, forKey: .imminentLeadMinutes)) ?? .thirty
+        func alertDefault(_ key: CodingKeys, fallback: ScheduleAlert) -> ScheduleAlert {
+            guard let value = try? container.decode(ScheduleAlert.self, forKey: key),
+                  ScheduleAlert.presets.contains(value) else { return fallback }
+            return value
+        }
+        eventAlert = alertDefault(.eventAlert, fallback: eventAlert)
+        reminderAlert = alertDefault(.reminderAlert, fallback: reminderAlert)
         clockFormat = try container.decodeIfPresent(String.self, forKey: .clockFormat) ?? "koreanMeridiem"
         let height = try container.decodeIfPresent(String.self, forKey: .noteHeightMode)
         noteHeightMode = height.flatMap(NoteDisplayOptions.HeightMode.init(rawValue:)) ?? .fixed

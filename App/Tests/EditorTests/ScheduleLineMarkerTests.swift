@@ -12,7 +12,7 @@ import Theme
 
     @Test func activeSourcesGroupByLineAndKeepOverdueRemindersInWarn() throws {
         let source = InlineScheduleSource(line: 0, text: "약속")
-        let reminder = ScheduleItem(start: now.addingTimeInterval(1200), imminentLeadMinutes: .ten, inlineSource: source)
+        let reminder = ScheduleItem(start: now.addingTimeInterval(2400), alert: .minutes(10), inlineSource: source)
         var event = reminder
         event.id = "event"
         event.start = now.addingTimeInterval(3000)

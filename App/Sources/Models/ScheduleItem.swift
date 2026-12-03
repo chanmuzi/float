@@ -1,21 +1,6 @@
 import Foundation
 import MarkdownSyntax
 
-/// 앱에서 임박 표시를 시작할 시간. 저장 단위는 분이다.
-public enum ImminentLead: Int, Codable, CaseIterable, Sendable {
-    case ten = 10, fifteen = 15, thirty = 30, sixty = 60
-
-    public var seconds: TimeInterval { TimeInterval(rawValue * 60) }
-    public var label: String { self == .sixty ? "1시간 전" : "\(rawValue)분 전" }
-}
-
-// 새 버전의 분 값이 낯설어도 예정 자체는 읽고 앱 기본값을 따른다.
-private extension KeyedDecodingContainer {
-    func decodeIfPresent(_ type: ImminentLead.Type, forKey key: Key) throws -> ImminentLead? {
-        (try? decode(Int.self, forKey: key)).flatMap(ImminentLead.init(rawValue:))
-    }
-}
-
 /// 노트의 예정. EventKit 객체를 저장하거나 기능 모듈에 노출하지 않는다.
 public struct ScheduleItem: Identifiable, Hashable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable { case reminder, event }
@@ -31,7 +16,7 @@ public struct ScheduleItem: Identifiable, Hashable, Codable, Sendable {
     public var start: Date
     public var end: Date?
     public var isDateOnly: Bool
-    public var imminentLeadMinutes: ImminentLead?
+    public var alert: ScheduleAlert?
     public var isCompleted: Bool
     public var title: String
     public var inlineSource: InlineScheduleSource?
@@ -46,10 +31,13 @@ public struct ScheduleItem: Identifiable, Hashable, Codable, Sendable {
         public let start: Date
         public let end: Date?
         public let dateOnly: Bool
+        public var alert: ScheduleAlert?
+        /// 마지막으로 외부에서 확인한 실제 값. 예전 동기화 기록에는 없다.
+        public var appliedAlert: ScheduleAlert?
         public let completed: Bool
         public let title: String
     }
-    public var value: Value { Value(start: start, end: end, dateOnly: isDateOnly, completed: isCompleted, title: title) }
+    public var value: Value { Value(start: start, end: end, dateOnly: isDateOnly, alert: isDateOnly ? nil : alert, completed: isCompleted, title: title) }
     /// 휴지통에 있을 때의 외부 삭제 의도와 되살릴 때의 재등록 범위.
     package enum TrashState: String, Codable, Sendable { case pendingRemoval, removed, local }
     package var trashState: TrashState?
@@ -59,10 +47,10 @@ public struct ScheduleItem: Identifiable, Hashable, Codable, Sendable {
     public var kind: Kind { end == nil ? .reminder : .event }
 
     public init(id: String = UUID().uuidString, start: Date, end: Date? = nil,
-                isDateOnly: Bool = false, imminentLeadMinutes: ImminentLead? = nil, isCompleted: Bool = false, title: String = "",
+                isDateOnly: Bool = false, alert: ScheduleAlert? = nil, isCompleted: Bool = false, title: String = "",
                 todo: TodoAnchor? = nil, inlineSource: InlineScheduleSource? = nil, link: Link? = nil, modified: Date = Date(),
                 syncedAt: Date? = nil, syncBaseline: Value? = nil, syncError: String? = nil, isDeleted: Bool = false) {
-        self.imminentLeadMinutes = imminentLeadMinutes
+        self.alert = alert
         self.inlineSource = inlineSource
         self.id = id; self.start = start; self.end = end; self.isDateOnly = isDateOnly
         self.isCompleted = isCompleted; self.title = title; self.todo = todo; self.link = link
@@ -70,15 +58,15 @@ public struct ScheduleItem: Identifiable, Hashable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case trashState, imminentLeadMinutes, pendingCalendarID, id, start, end, isDateOnly, isCompleted, title, todo, inlineSource, link, modified, syncedAt, syncBaseline, syncError, isDeleted
+        case trashState, alert, pendingCalendarID, id, start, end, isDateOnly, isCompleted, title, todo, inlineSource, link, modified, syncedAt, syncBaseline, syncError, isDeleted
     }
     private enum KindKey: String, CodingKey { case kind }
-    package static let storedFieldNames = Set(CodingKeys.allCases.map(\.stringValue) + [KindKey.kind.stringValue])
+    package static let storedFieldNames = Set(CodingKeys.allCases.map(\.stringValue) + [KindKey.kind.stringValue, "imminentLeadMinutes"])
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(trashState, forKey: .trashState)
-        try c.encodeIfPresent(imminentLeadMinutes, forKey: .imminentLeadMinutes)
+        try c.encodeIfPresent(alert, forKey: .alert)
         try c.encodeIfPresent(pendingCalendarID, forKey: .pendingCalendarID)
         try c.encode(id, forKey: .id); try c.encode(start, forKey: .start); try c.encodeIfPresent(end, forKey: .end)
         try c.encode(isDateOnly, forKey: .isDateOnly); try c.encode(isCompleted, forKey: .isCompleted)

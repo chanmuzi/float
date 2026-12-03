@@ -132,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let schedules = ScheduleService(notes: environment.notes, notifier: notifier,
                                             makeBridge: makeBridge, log: AppLog.warning)
             schedules.preferredID = { [settings = environment.settings] in settings.settings[idFor: $0] }
+            schedules.alertDefaults = environment.settings.settings.alertDefaults
             try schedules.start()
             self.schedules = schedules
             reminderEditor.calendarChoices = { [weak schedules] in schedules?.calendarChoices($0) ?? [] }
@@ -229,6 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SettingsApplication.follow(environment.settings, theme: environment.theme,
                 appearanceOverride: options.appearance, setAppearance: { NSApp.appearance = $0 },
                 applyDisplay: { [weak notePanels, weak library, weak reminderEditor] display, recognizesDates in
+                    schedules.alertDefaults = display.alertDefaults
                     notePanels?.recognizesDates = recognizesDates
                     notePanels?.displayOptions = display
                     library?.model.displayOptions = display

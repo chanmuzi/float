@@ -129,7 +129,7 @@ extension NoteFileCodec {
         case .reminder: isUnchanged = parseDate(field.value) == content.reminder
         case .schedules:
             isUnchanged = decodeSchedules(field.value) == content.schedules
-            if !isUnchanged, let items = content.schedules {
+            if let items = content.schedules, !isUnchanged || field.value.contains(#""imminentLeadMinutes""#) {
                 return "schedules: " + encodeSchedules(items, preservingUnknownFieldsIn: field.value)
             }
         case .archived: isUnchanged = Bool(field.value) == content.archived

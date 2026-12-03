@@ -18,6 +18,8 @@ nonisolated extension EditorCommands {
     static func newline(_ doc: MarkdownDocument, selection: NSRange, folded: Set<Int> = [], openedEmpty: Set<Int> = []) -> TextEdit {
         let row = doc.lineIndex(at: selection.location)
         let line = doc.lines[row]
+        let selection = selection.length == 0
+            ? NSRange(location: insertionPosition(selection.location, in: line), length: 0) : selection
         if selection.length == 0, line.continuationOf == nil, !line.kind.isCode,
            line.isVisualStart(selection.location),
            doc.blockLines(at: row).contains(where: { doc.lines[$0].contentRange.length > 0 }) {

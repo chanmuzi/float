@@ -247,15 +247,16 @@ final class EditorTextView: PlainTextInputView {
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         if editor?.dismissBlocks() == true { return }
         editor?.setHoveredGutter(nil)
-        var replacement = replacementRange
         // 조합을 시작하기 전에 자리를 만든다(고른 글자를 기호와 함께 지우고, 정해 둔 서식의 기호를 넣는다).
         // 조합이 시작된 뒤에는 원문을 따로 고치지 않는다.
         if !hasMarkedText(), let editor,
            replacementRange.location == NSNotFound || replacementRange == self.selectedRange() {
-            editor.prepareForComposition()
-            replacement = NSRange(location: NSNotFound, length: 0)
+            editor.startComposition {
+                super.setMarkedText(string, selectedRange: selectedRange, replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+        } else {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
         }
-        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacement)
         editor?.flushPendingChange()
         editor?.compositionDidChange()
         scrollRangeToVisible(self.selectedRange())

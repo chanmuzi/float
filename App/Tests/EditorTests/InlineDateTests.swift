@@ -16,6 +16,24 @@ import Models
         h.controller.updateDateSuggestion()
         return (h, effects)
     }
+    @Test func dateTypedAfterLinkCanBeAcceptedAndUndone() throws {
+        let link = "[회의록](https://a.b)"
+        let (h, effects) = try setup(link)
+        h.place(at: "[회의록".utf16.count)
+        h.type(" 내일 3시")
+        #expect(h.marked == link + " 내일 3시|")
+        #expect(h.controller.dateSuggestion != nil)
+        h.press(NSResponder.tab)
+        #expect(h.marked == link + "|")
+        #expect(effects.count == 1)
+        h.undo()
+        #expect(h.marked == link + " 내일 3시|")
+        #expect(effects.count == 0)
+        h.redo()
+        #expect(h.marked == link + "|")
+        #expect(effects.count == 1)
+    }
+
     @Test func movingBetweenEqualProposalsMovesUnderlineAndAcceptanceTogether() throws {
         let source = "- [ ] 회의 내일\n- [ ] 식사 내일\n유지할 마지막 줄"
         let (h, effects) = try setup(source)

@@ -96,7 +96,18 @@ extension ReminderCandidateTests {
                     } else { actual = String(describing: type(of: responder)) }
                     print("포커스", passive, backward, expected, actual, frame)
                     try #require(actual == expected)
-                    let colors = try readBackgrounds()
+                    // 강조는 dur 동안 칠해진다. 화면 갱신이 늦게 오는 실행이 있어 기대한 색에 닿을 때까지 조금 더 기다린다.
+                    @MainActor func settled(_ colors: [String: CGFloat]) -> Bool {
+                        initialColors.allSatisfy { name, initial in
+                            guard let color = colors[name] else { return false }
+                            return name == expected ? color < initial - 0.015 : abs(color - initial) < 0.01
+                        }
+                    }
+                    var colors = try readBackgrounds()
+                    for _ in 0..<4 where !settled(colors) {
+                        settle()
+                        colors = try readBackgrounds()
+                    }
                     for (name, initial) in initialColors {
                         let color = try #require(colors[name])
                         if name == expected { #expect(color < initial - 0.015, "\(name) \(color) / \(initial)") }
@@ -114,7 +125,9 @@ extension ReminderCandidateTests {
                     for _ in 0..<3 { try tab(window, backward: true); settle() }
                     let toggle = try #require(model.switchField)
                     #expect(window.firstResponder === toggle)
-                    toggle.performClick(nil)
+                    // performClick은 nextEvent로 이벤트 스레드를 깨운다. 그 뒤 시스템 이벤트가 오면 HIToolbox가 메인 런루프에
+                    // 멈춤을 보내고, 뒤따르는 비동기 테스트의 바깥 루프가 끝나 테스트 프로세스가 결과 없이 끝난다.
+                    #expect(toggle.sendAction(toggle.action, to: toggle.target))
                     settle()
                     #expect(model.dateOnly && !model.showsAlert && model.startField == nil)
                     try tab(window)

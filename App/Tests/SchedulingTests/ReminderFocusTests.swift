@@ -221,3 +221,39 @@ extension ReminderCandidateTests {
         NSApp.sendEvent(key)
     }
 }
+
+extension ReminderCandidateTests {
+    /// 날짜 고르기가 펼쳐지고 접히는 동안 위쪽 줄은 제자리에 있고 창만 아래로 늘고 준다.
+    @Test func datePickerKeepsUpperRowsInPlace() throws {
+        try fixture { _, store, id in
+            let item = ScheduleItem(start: now, title: "제자리")
+            try store.update(id) { $0.schedules = [item] }
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            let owner = NSPanel(contentRect: CGRect(x: 300, y: 700, width: 200, height: 100),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            defer { coordinator.close(); owner.orderOut(nil) }
+            owner.alphaValue = 0
+            owner.orderFront(nil)
+            let anchor = try #require(owner.contentView)
+            for passive in [true, false] {
+                coordinator.allowsKeyWindows = !passive
+                try coordinator.show(id, anchor: anchor, selectedID: item.id)
+                pause()
+                let root = try #require(coordinator.contentView)
+                let window = try #require(root.window)
+                let model = try #require(coordinator.model)
+                let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+                func titleTop() -> CGFloat { window.convertToScreen(title.convert(title.bounds, to: nil)).maxY }
+                let resting = titleTop()
+                for open in [true, false] {
+                    if open { model.showDates() } else { model.datePicker = nil }
+                    for _ in 0..<6 {
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+                        #expect(abs(titleTop() - resting) < 0.5, "\(passive) \(open) \(titleTop()) / \(resting)")
+                    }
+                }
+                coordinator.close()
+            }
+        }
+    }
+}

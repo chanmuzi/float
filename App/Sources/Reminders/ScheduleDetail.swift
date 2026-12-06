@@ -89,7 +89,8 @@ struct ScheduleDetail: View {
                 ScheduleDatePicker(state: state, model: model, theme: theme)
                     .background(DatePickerRegion(model: model, content: true))
                     .padding(.horizontal, theme.component(.scheduleInset))
-                    .transition(.opacity)
+                    // 창은 한 번에 커지고 줄어든다. 위 줄의 자리는 움직이지 않고 날짜 고르기만 나타난다.
+                    .transition(.opacity.animation(reduced ? nil : theme.motion.animation))
             }
             row("sun.max") {
                 label("종일").foregroundStyle(theme.color(.text2))
@@ -123,7 +124,7 @@ struct ScheduleDetail: View {
                     label("본문 \(line + 1)번째 줄").foregroundStyle(theme.color(.text3))
                 }
             }
-        }.animation(reduced ? nil : theme.motion.animation, value: model.datePicker != nil)
+        }
             .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
             .background(ScheduleTabOrder(model: model) { backward, fromControl in
                 advance(from: fromControl ? (switchFocused ? .allDay : focus) : nil, backward: backward)

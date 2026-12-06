@@ -361,6 +361,51 @@ import Scheduling
         }
     }
 
+    @Test func clickingTheOpeningControlAgainClosesInsteadOfReopening() async throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("reclick-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FileNoteStore(location: .isolated(notesDirectory: root))
+        let id = try store.create(NoteDraft(title: "원래 노트")).id
+        do {
+            let item = ScheduleItem(start: now, title: "기존 일정")
+            try store.update(id) { $0.schedules = [item] }
+            _ = NSApplication.shared
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            coordinator.allowsKeyWindows = false
+            defer { coordinator.close() }
+            let owner = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 240, height: 120),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let anchor = CountingAnchor(frame: NSRect(x: 10, y: 10, width: 20, height: 20))
+            owner.contentView?.addSubview(anchor)
+            @MainActor func press(_ window: NSWindow, at point: NSPoint) throws {
+                let event = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                NSApp.sendEvent(event)
+            }
+            // 연 점을 다시 누르면 닫히고, 누름은 점에 닿지 않아 다시 열리지 않는다.
+            try coordinator.show(id, anchor: anchor, selectedID: item.id)
+            try press(owner, at: NSPoint(x: 20, y: 20))
+            #expect(coordinator.model == nil)
+            #expect(anchor.presses == 0)
+
+            // 날짜 단추를 다시 누르면 날짜 고르기만 닫히고 다시 열리지 않는다.
+            try coordinator.show(id, anchor: anchor, selectedID: item.id)
+            let model = try #require(coordinator.model)
+            let popup = try #require(coordinator.contentView?.window)
+            let dateButton = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 20))
+            popup.contentView?.addSubview(dateButton)
+            model.pickerAnchor = dateButton
+            model.showDates()
+            // 날짜 창은 관찰 알림 뒤 다음 차례에 뜬다.
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+            #expect(model.pickerWindow != nil)
+            try press(popup, at: dateButton.convert(NSPoint(x: 5, y: 5), to: nil))
+            #expect(model.datePicker == nil)
+            #expect(coordinator.model != nil)
+        }
+    }
+
     @Test func singleTimeOffersHourEventAndReminderAndArrowsChoose() throws {
         try fixture { model, store, id in
             model.input = "윤부일 내일 2pm"
@@ -522,4 +567,9 @@ import Scheduling
             #expect(try store.load(id).schedules.isEmpty)
         }
     }
+}
+
+private final class CountingAnchor: NSView {
+    var presses = 0
+    override func mouseDown(with event: NSEvent) { presses += 1 }
 }

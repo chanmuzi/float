@@ -13,6 +13,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
     private var preview: ReminderPreviewPanel?
     private weak var originWindow: NSWindow?
     private weak var originResponder: NSResponder?
+    private weak var anchorView: NSView?
     private var outsideClickMonitor: Any?
     public var allowsKeyWindows = true
     public var displayOptions = NoteDisplayOptions() { didSet { model?.displayOptions = displayOptions } }
@@ -38,6 +39,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         contentView = view
         originWindow = anchor.window
         originResponder = anchor.window?.firstResponder
+        anchorView = anchor
         if !allowsKeyWindows {
             let panel = ReminderPreviewPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.contentView = view
@@ -139,12 +141,24 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
                                name: NSWindow.willCloseNotification, object: originWindow)
         }
         outsideClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            if let self, event.window !== self.datePanel {
-                if event.window !== self.contentView?.window { self.dismiss(restoringFocus: false) }
-                else if self.datePanel != nil { self.model?.datePicker = nil }
+            guard let self, event.window !== self.datePanel else { return event }
+            // 연 단추를 다시 누르면 닫기만 한다. 누름을 넘기면 단추가 같은 창을 다시 연다.
+            if event.type == .leftMouseDown, Self.hits(event, self.anchorView) {
+                self.dismiss(restoringFocus: true)
+                return nil
+            }
+            if event.window !== self.contentView?.window { self.dismiss(restoringFocus: false) }
+            else if self.datePanel != nil {
+                self.model?.datePicker = nil
+                if event.type == .leftMouseDown, Self.hits(event, self.model?.pickerAnchor) { return nil }
             }
             return event
         }
+    }
+
+    private static func hits(_ event: NSEvent, _ view: NSView?) -> Bool {
+        guard let view, let window = view.window, event.window === window, !view.isHiddenOrHasHiddenAncestor else { return false }
+        return view.bounds.contains(view.convert(event.locationInWindow, from: nil))
     }
 
     @objc private func focusLeft(_ notification: Notification) { dismiss(restoringFocus: false) }
@@ -225,6 +239,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         model = nil
         originWindow = nil
         originResponder = nil
+        anchorView = nil
     }
 
     isolated deinit {

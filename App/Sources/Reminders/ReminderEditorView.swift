@@ -31,7 +31,8 @@ struct ReminderEditorView: View {
                         }
                     }
                 }.frame(height: min(CGFloat(items.count) * theme.component(.scheduleRowHeight), theme.component(.scheduleListMaxHeight)))
-                    .background(ScheduleTabOrder(model: model) { backward, fromControl in
+                    .background(ScheduleTabOrder(model: model) { backward, responder in
+                        let fromControl = responder != nil
                         let controls: [ListControl] = items.flatMap { item in
                             item.kind == .reminder ? [.completion(item.id), .detail(item.id)] : [.detail(item.id)]
                         }

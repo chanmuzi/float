@@ -270,3 +270,49 @@ extension ReminderCandidateTests {
         }
     }
 }
+
+extension ReminderCandidateTests {
+    /// SwiftUI 포커스 상태와 실제 키 뷰가 어긋나도(키 창에서 AppKit 단추가 포커스를 가진 경우) 알림에서 Tab이 돌고 Shift+Tab이 돌아간다.
+    @Test func tabMovesFromAppKitFocusedValueButtons() throws {
+        try fixture { _, store, id in
+            let item = ScheduleItem(start: now, title: "알림")
+            try store.update(id) { $0.schedules = [item] }
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            let bridge = FakeCalendarBridge()
+            coordinator.calendarChoices = bridge.writableChoices(for:)
+            let owner = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            defer { coordinator.close(); owner.orderOut(nil) }
+            owner.alphaValue = 0
+            owner.orderBack(nil)
+            for passive in [true, false] {
+                coordinator.allowsKeyWindows = !passive
+                try coordinator.show(id, anchor: try #require(owner.contentView), selectedID: item.id)
+                pause()
+                let root = try #require(coordinator.contentView)
+                let window = try #require(root.window)
+                @MainActor func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+                @MainActor func button(_ label: String) throws -> NSButton {
+                    try #require(views(root).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == label })
+                }
+                let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+                // Tab: 알림에서 제목으로 돈다.
+                window.makeFirstResponder(try button("알림"))
+                pause()
+                try press(window)
+                pause()
+                #expect(window.firstResponder === title.currentEditor(), "\(passive) tab \(String(describing: window.firstResponder))")
+                // Shift+Tab: 알림에서 캘린더로, 캘린더에서 종일로.
+                window.makeFirstResponder(try button("알림"))
+                pause()
+                try press(window, backward: true)
+                pause()
+                #expect(window.firstResponder === (try button("캘린더")), "\(passive) shift-tab")
+                try press(window, backward: true)
+                pause()
+                #expect(window.firstResponder === coordinator.model?.switchField, "\(passive) shift-tab 2")
+                coordinator.close()
+            }
+        }
+    }
+}

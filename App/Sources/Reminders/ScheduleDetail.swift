@@ -54,7 +54,7 @@ struct ScheduleDetail: View {
                                      submit: { focus = .day; model.showDates() },
                                      cancel: { model.select(nil) },
                                      // 한글 조합 중 누른 Tab은 입력기가 확정한 뒤 명령으로 넘어온다.
-                                     tab: { backward in advance(from: .title, backward: backward) })
+                                     tab: { backward in advance(from: .title, backward: backward, in: model.switchField?.window) })
                         .measureScheduleCenter("title", capHeight: theme.nsFont(.scheduleTitle).capHeight)
                         .focused($focus, equals: .title)
                 }
@@ -128,8 +128,8 @@ struct ScheduleDetail: View {
             }
         }
             .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
-            .background(ScheduleTabOrder(model: model) { backward, fromControl in
-                advance(from: fromControl ? (switchFocused ? .allDay : focus) : nil, backward: backward)
+            .background(ScheduleTabOrder(model: model) { backward, responder in
+                advance(from: responder.flatMap(field(of:)), backward: backward, in: responder?.window)
             })
             .onChange(of: model.tabDestination) { _, backward in
                 guard let backward else { return }
@@ -141,7 +141,35 @@ struct ScheduleDetail: View {
     }
 
     /// 21장 Tab 순서로 다음 칸에 포커스를 옮긴다. 현재 칸이 없으면 처음(거꾸로는 끝)부터.
-    private func advance(from current: Field?, backward: Bool) {
+    /// 키 입력을 받는 뷰가 어느 칸인지. SwiftUI의 포커스 상태는 키 창에서 AppKit 단추와 어긋날 수 있어 실제 뷰로 정한다.
+    private func field(of responder: NSView) -> Field? {
+        if responder is NSTextView { return .title }
+        if let toggle = model.switchField, responder === toggle || responder.isDescendant(of: toggle) { return .allDay }
+        var view: NSView? = responder
+        while let current = view {
+            if let button = current as? NSButton {
+                switch button.accessibilityLabel() {
+                case "캘린더": return .calendar
+                case "알림": return .alert
+                default: break
+                }
+            }
+            view = current.superview
+        }
+        return focus == .day ? .day : nil
+    }
+
+    /// 접근성 이름으로 창 안의 단추나 칸을 찾는다.
+    private func control(_ label: String, in window: NSWindow?) -> NSView? {
+        func search(_ view: NSView) -> NSView? {
+            if view.accessibilityLabel() == label, view.acceptsFirstResponder { return view }
+            for child in view.subviews { if let found = search(child) { return found } }
+            return nil
+        }
+        return window?.contentView.flatMap(search)
+    }
+
+    private func advance(from current: Field?, backward: Bool, in window: NSWindow?) {
         let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
         let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
             + (model.showsAlert ? [.alert] : [])
@@ -155,6 +183,10 @@ struct ScheduleDetail: View {
             model.focusTime(isEnd: next == .end, backward: backward)
         } else if next == .allDay {
             model.focusSwitch()
+        } else if next != .day, let view = control(next == .title ? "제목" : next == .calendar ? "캘린더" : "알림", in: window) {
+            // AppKit 칸은 바로 옮긴다. SwiftUI 상태가 이미 같은 값이면 focus를 다시 넣어도 움직이지 않는다.
+            window?.makeFirstResponder(view)
+            focus = next
         } else {
             focus = next
             if next == .day { model.showDates() }

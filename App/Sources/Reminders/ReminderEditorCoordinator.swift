@@ -150,8 +150,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
     @objc private func focusLeft(_ notification: Notification) { dismiss(restoringFocus: false) }
 
     @objc private func windowBecameKey(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow,
-              window !== datePanel, window !== originWindow, window !== contentView?.window else { return }
+        guard let window = notification.object as? NSWindow, !keepsEditorOpen(window), window !== originWindow else { return }
         dismiss(restoringFocus: false)
     }
 
@@ -159,9 +158,15 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         // AppKit은 새 키 창을 지정하기 전에 이전 키 창의 알림을 보낸다.
         DispatchQueue.main.async { [weak self, weak model] in
             guard let self, let model, self.model === model else { return }
-            if NSApp.keyWindow != nil && (NSApp.keyWindow === self.datePanel || NSApp.keyWindow === self.contentView?.window) { return }
+            if let key = NSApp.keyWindow, self.keepsEditorOpen(key) { return }
             self.dismiss(restoringFocus: false)
         }
+    }
+
+    /// 편집 창 자신, 날짜 고르기, 편집 창에서 연 메뉴가 키 창이 되어도 편집을 이어 간다.
+    /// 행을 직접 그린 NSMenu는 열릴 때 메뉴 창이 키 창이 된다(캘린더와 알림 값 메뉴).
+    private func keepsEditorOpen(_ window: NSWindow) -> Bool {
+        window === datePanel || window === contentView?.window || window.level == .popUpMenu
     }
 
     private func trackSize(_ model: ReminderEditorModel) {

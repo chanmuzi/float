@@ -179,7 +179,9 @@ extension EditorController {
     /// 접혀서 감춘 줄에 닿는 편집은 `includesHiddenLines`가 없으면 막힌다(`shouldChangeTextIn`).
     /// - Parameter isIntermediate: 곧 이어지는 편집이나 조합이 마무리하는 중간 편집(두 단계로 넣는 서식의 둘째
     ///   단계, 조합할 자리를 만드는 편집). 그 사이에 잠깐 드러나는 기호는 가리지 않는다.
-    func apply(_ edit: TextEdit?, isIntermediate: Bool = false) {
+    /// - Parameter revealsSelection: 편집 뒤 커서가 보이게 스크롤한다. 마우스로 누른 자리를 고치는 편집(체크박스)은
+    ///   커서와 상관없이 보던 자리를 그대로 두어야 하므로 `false`로 부른다.
+    func apply(_ edit: TextEdit?, isIntermediate: Bool = false, revealsSelection: Bool = true) {
         let interval = EditorTrace.begin("apply")
         defer { EditorTrace.end("apply", interval) }
         guard var edit, let storage = textView.textStorage, textView.isEditable else { return }
@@ -235,7 +237,7 @@ extension EditorController {
         textView.setSelectedRange(CaretSnapping.snap(old: target, new: target, in: document, folded: folded, textChanged: true))
         textView.didChangeText()
         selectionVersion = documentVersion
-        textView.scrollRangeToVisible(textView.selectedRange())
+        if revealsSelection { textView.scrollRangeToVisible(textView.selectedRange()) }
     }
 
     private func apply(_ outcome: KeyOutcome) -> Bool {

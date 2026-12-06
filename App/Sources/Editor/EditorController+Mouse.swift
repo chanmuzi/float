@@ -143,7 +143,9 @@ extension EditorController {
         case .checkbox(let line):
             guard !textView.hasMarkedText() else { return true }
             setHoveredGutter(nil)
-            apply(EditorCommands.toggleDone(document, lines: line...line, selection: clamped(textView.selectedRange())))
+            // 커서는 다른 줄에 있을 수 있다. 누른 줄을 보고 있으니 커서 쪽으로 스크롤하지 않는다.
+            apply(EditorCommands.toggleDone(document, lines: line...line, selection: clamped(textView.selectedRange())),
+                  revealsSelection: false)
             setHoveredGutter(line)
         case .chevron(let line):
             toggleFold(line: line)

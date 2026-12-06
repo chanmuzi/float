@@ -54,6 +54,7 @@ private struct NativeTimePicker: NSViewRepresentable {
         picker.isBordered = false
         picker.drawsBackground = false
         picker.focusRingType = .none
+        picker.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseMoved, .mouseEnteredAndExited], owner: picker))
         picker.calendar = model.calendar
         picker.timeZone = model.calendar.timeZone
         picker.locale = ScheduleDateSelection.displayLocale
@@ -79,7 +80,7 @@ private struct NativeTimePicker: NSViewRepresentable {
             guard let model, model.hasEnd, backward == isEnd else { return nil }
             return backward ? model.startField : model.endField
         }
-        picker.exit.leave = leave
+        picker.leave = leave
         picker.onHighlight = highlight
     }
 
@@ -104,7 +105,7 @@ final class ClockPicker: NSDatePicker {
     fileprivate weak var model: ReminderEditorModel?
     fileprivate var isEnd = false
     var neighbor: ((Bool) -> ClockPicker?)?
-    let exit = FocusExit()
+    fileprivate var leave: ((Bool) -> Void)?
     fileprivate var theme: Theme?
     fileprivate var onHighlight: ((ClockHighlights) -> Void)?
     private var hoveredX: CGFloat?
@@ -210,6 +211,13 @@ final class ClockPicker: NSDatePicker {
         selected = part
     }
 
+    func focus(backward: Bool) {
+        guard let window, window.makeFirstResponder(self),
+              let entry = backward ? segments.last : segments.first else { return }
+        selectNativePart(entry.part)
+        refreshHighlights()
+    }
+
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
         if accepted {
@@ -236,11 +244,10 @@ final class ClockPicker: NSDatePicker {
         let backward = event.modifierFlags.contains(.shift)
         if event.keyCode == 48, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
            let index, index == (backward ? parts.startIndex : parts.count - 1) {
-            if let other = neighbor?(backward), let window {
-                if backward { window.selectKeyView(preceding: other.exit) }
-                else { window.selectKeyView(following: other.exit) }
+            if let other = neighbor?(backward) {
+                other.focus(backward: backward)
             } else {
-                exit.leave?(backward)
+                leave?(backward)
             }
             return
         }
@@ -269,23 +276,7 @@ final class ClockPicker: NSDatePicker {
         } else if model?.startField === self {
             model?.startField = nil
         }
-        if exit.superview == nil {
-            addSubview(exit)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseMoved, .mouseEnteredAndExited], owner: self))
-        }
     }
-    override var nextValidKeyView: NSView? { neighbor?(false) ?? exit }
-    override var previousValidKeyView: NSView? { neighbor?(true) ?? exit }
-
-    final class FocusExit: NSView {
-        var leave: ((Bool) -> Void)?
-        override var acceptsFirstResponder: Bool { true }
-        override var nextValidKeyView: NSView? { superview }
-        override var previousValidKeyView: NSView? { superview }
-        override func becomeFirstResponder() -> Bool {
-            let backward = window?.keyViewSelectionDirection == .selectingPrevious
-            DispatchQueue.main.async { [weak self] in self?.leave?(backward) }
-            return true
-        }
-    }
+    override var nextValidKeyView: NSView? { neighbor?(false) ?? super.nextValidKeyView }
+    override var previousValidKeyView: NSView? { neighbor?(true) ?? super.previousValidKeyView }
 }

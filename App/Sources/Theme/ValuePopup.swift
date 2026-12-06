@@ -6,6 +6,7 @@ public struct ValuePopup: View {
     let inSettings: Bool
     let scheduleField: Bool
     @State private var hovered = false
+    @State private var focused = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     let fillsRow: Bool
     let label: String
@@ -33,9 +34,9 @@ public struct ValuePopup: View {
     public var body: some View {
         let control = ValuePopupHost(popup: self).fixedSize(horizontal: !fillsRow, vertical: true)
         if scheduleField {
-            control.background(hovered ? theme.color(.hover) : .clear,
+            control.background(hovered || focused ? theme.color(.hover) : .clear,
                                in: RoundedRectangle(cornerRadius: theme.component(.settingsNavHoverRadius)))
-                .animation(reduced ? nil : theme.motion.animation, value: hovered)
+                .animation(reduced ? nil : theme.motion.animation, value: hovered || focused)
                 .padding(.horizontal, -theme.component(.settingsNavHoverOutset))
         } else {
             control
@@ -51,7 +52,10 @@ public struct ValuePopup: View {
         }
         func updateNSView(_ button: ValueButton, context: Context) {
             button.isEnabled = context.environment.isEnabled
-            if popup.scheduleField { button.onHover = { popup.hovered = $0 } }
+            if popup.scheduleField {
+                button.onHover = { popup.hovered = $0 }
+                button.onFocus = { popup.focused = $0 }
+            }
             button.title = popup.value
             button.image = popup.dot
             button.font = popup.theme.nsFont(.body, size: popup.theme.tokens.textStyle(popup.inSettings ? .micro : .ui).size)
@@ -76,6 +80,17 @@ class ValueButton: NSButton {
     let inSettings: Bool
     let scheduleField: Bool
     var onHover: ((Bool) -> Void)?
+    var onFocus: ((Bool) -> Void)?
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocus?(true) }
+        return accepted
+    }
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { onFocus?(false) }
+        return accepted
+    }
     private var outset: CGFloat { scheduleField ? theme.component(.settingsNavHoverOutset) : 0 }
     init(theme: Theme, inSettings: Bool, scheduleField: Bool = false) {
         self.scheduleField = scheduleField

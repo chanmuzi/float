@@ -11,8 +11,9 @@ struct ScheduleDetail: View {
     private enum Field: Hashable { case title, day, start, end, allDay, calendar, alert }
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var switchHovered = false
+    @State private var switchFocused = false
     @State private var dayHovered = false
-    @State private var lastFocus: Field = .title
     @FocusState private var focus: Field?
     private var destination: ScheduleDestination? { model.destinationForItem(item) }
     private var dateFormat: Date.FormatStyle {
@@ -49,7 +50,7 @@ struct ScheduleDetail: View {
                     .frame(width: theme.component(.iconLarge))
                 ScheduleTextLayout(capHeight: theme.nsFont(.scheduleTitle).capHeight) {
                     CommandTextField(text: Binding(get: { model.title }, set: model.changeTitle),
-                                     theme: theme, placeholder: "제목", style: .scheduleTitle,
+                                     theme: theme, placeholder: "제목", style: .scheduleTitle, focusToken: nil,
                                      submit: { focus = .day; model.showDates() },
                                      cancel: { model.select(nil) })
                         .measureScheduleCenter("title", capHeight: theme.nsFont(.scheduleTitle).capHeight)
@@ -63,12 +64,12 @@ struct ScheduleDetail: View {
                     } label: {
                         label(dateLabel).fixedSize().frame(height: theme.component(.controlHeight))
                             .padding(.horizontal, theme.component(.settingsNavHoverOutset))
-                            .background(dayHovered || model.datePicker != nil ? theme.color(.hover) : .clear,
+                            .background(dayHighlighted ? theme.color(.hover) : .clear,
                                         in: RoundedRectangle(cornerRadius: theme.component(.settingsNavHoverRadius)))
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain).focused($focus, equals: .day)
                         .onHover { dayHovered = $0 }
-                        .animation(reduced ? nil : theme.motion.animation, value: dayHovered || model.datePicker != nil)
+                        .animation(reduced ? nil : theme.motion.animation, value: dayHighlighted)
                         .background(DatePickerRegion(model: model, content: false))
                         .padding(.leading, -theme.component(.settingsNavHoverOutset))
                     if !model.dateOnly {
@@ -91,11 +92,10 @@ struct ScheduleDetail: View {
             row("sun.max") {
                 label("종일").foregroundStyle(theme.color(.text2))
                 Spacer()
-                Toggle("종일", isOn: Binding(get: { model.dateOnly }, set: { value in
-                    model.dateOnly = value
-                    if !value && model.end <= model.start { model.end = model.calendar.date(byAdding: .hour, value: 1, to: model.start)! }
-                    model.save()
-                })).labelsHidden().toggleStyle(SettingsSwitch(theme: theme, compact: true)).measureScheduleCenter("switch").focused($focus, equals: .allDay)
+                SettingsSwitchTrack(theme: theme, compact: true, isOn: model.dateOnly, highlighted: switchHovered || switchFocused)
+                    .overlay(ScheduleSwitchButton(model: model, focused: { switchFocused = $0 }))
+                    .onHover { switchHovered = $0 }
+                    .measureScheduleCenter("switch")
             }
             row("calendar") {
                 let choices = model.calendarChoices(item.kind)
@@ -123,28 +123,36 @@ struct ScheduleDetail: View {
             }
         }.animation(reduced ? nil : theme.motion.animation, value: model.datePicker != nil)
             .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
-            .background(DetailTabOrder(model: model) { backward in
+            .background(ScheduleTabOrder(model: model) { backward, fromControl in
                 let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
                 let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
                     + (model.showsAlert ? [.alert] : [])
-                let current = focus ?? lastFocus
-                let index = fields.firstIndex(of: current) ?? 0
-                let next = fields[(index + (backward ? -1 : 1) + fields.count) % fields.count]
-                if next != .start && next != .end { focus = next }
-                lastFocus = next
-                if next == .day { model.showDates() }
-                if next == .start || next == .end { model.focusTime(isEnd: next == .end, backward: backward) }
+                let next: Field
+                let current: Field? = switchFocused ? .allDay : focus
+                if fromControl, let current, let index = fields.firstIndex(of: current) {
+                    next = fields[(index + (backward ? -1 : 1) + fields.count) % fields.count]
+                } else {
+                    next = backward ? fields[fields.count - 1] : .title
+                }
+                if next == .start || next == .end {
+                    model.focusTime(isEnd: next == .end, backward: backward)
+                } else if next == .allDay {
+                    model.focusSwitch()
+                } else {
+                    focus = next
+                    if next == .day { model.showDates() }
+                }
             })
             .onChange(of: model.tabDestination) { _, backward in
                 guard let backward else { return }
                 if backward { focus = .title }
-                else if model.dateOnly { focus = .allDay }
-                else { lastFocus = .start; model.focusTime(isEnd: false) }
+                else if model.dateOnly { model.focusSwitch() }
+                else { model.focusTime(isEnd: false) }
                 model.tabDestination = nil
             }
-            .onAppear { focus = .title }
-            .onChange(of: focus) { _, next in if let next { lastFocus = next } }
     }
+
+    private var dayHighlighted: Bool { dayHovered || focus == .day || model.datePicker != nil }
 
     private var markerColor: Color {
         guard let color = destination?.color else { return theme.color(.text2) }
@@ -177,10 +185,7 @@ struct ScheduleDetail: View {
 
     private func timeField(isEnd: Bool) -> some View {
         ScheduleTimeField(model: model, isEnd: isEnd, theme: theme) { backward in
-            let next: Field = backward ? .day : .allDay
-            lastFocus = next
-            focus = next
-            if backward { model.showDates() }
+            if backward { model.showDates() } else { model.focusSwitch() }
         }
     }
 
@@ -217,41 +222,5 @@ private struct DatePickerRegion: NSViewRepresentable {
             guard window != nil else { return }
             if content { model?.pickerContent = self } else { model?.pickerAnchor = self }
         }
-    }
-}
-
-private struct DetailTabOrder: NSViewRepresentable {
-    let model: ReminderEditorModel
-    let step: (Bool) -> Void
-    func makeNSView(context: Context) -> Monitor { Monitor() }
-    func updateNSView(_ view: Monitor, context: Context) { view.model = model; view.step = step }
-    static func dismantleNSView(_ view: Monitor, coordinator: ()) { view.stop() }
-
-    final class Monitor: NSView {
-        weak var model: ReminderEditorModel?
-        var step: ((Bool) -> Void)?
-        private var token: Any?
-        override func viewDidMoveToWindow() {
-            stop()
-            guard window != nil else { return }
-            token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, event.window === window, event.keyCode == 48,
-                      event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-                      (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
-                if let model, model.datePicker != nil {
-                    model.tabFromDate(backward: event.modifierFlags.contains(.shift))
-                    return nil
-                }
-                // 시각을 편집하는 동안에는 AppKit이 세그먼트 사이의 Tab을 처리한다.
-                for picker in [model?.startField, model?.endField].compactMap({ $0 }) {
-                    if let responder = window?.firstResponder as? NSView,
-                       responder === picker || responder.isDescendant(of: picker) || responder === picker.currentEditor() { return event }
-                }
-                step?(event.modifierFlags.contains(.shift))
-                return nil
-            }
-        }
-        func stop() { if let token { NSEvent.removeMonitor(token) }; token = nil }
-        isolated deinit { stop() }
     }
 }

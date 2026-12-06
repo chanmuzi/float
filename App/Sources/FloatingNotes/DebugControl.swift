@@ -62,6 +62,7 @@ extension NotePanelCoordinator {
 /// - `input-check <같은 대상> <파일 이름>`: 자동 입력 설정과 조합 상태를 JSON으로 쓴다.
 /// - `date-suggestion <id> [UTF-16 위치]`, `input-command <id|title:id> tab|escape|undo|redo`: 자기 입력 칸의 날짜 제안, 키 경로 확인.
 /// - `activation-sample <파일 이름> [노트 id]`: 마우스 위치 또는 지정한 노트 중앙의 실제 창과 입력 경과 시간을 읽는다.
+/// - `reminder-key tab|backtab`: passive 일정 창의 실제 Tab 경로를 앱 안에서 순회한다.
 /// - `reminder-value-hover`, `reminder-date hover`, `reminder-time-preview`: passive 일정 창의 조작 상태.
 /// - `quit`
 ///
@@ -241,6 +242,14 @@ final class DebugControl {
             }
         case ("library-hover", let label?, let rest):
             if let root = library?.window?.contentView { DebugViewAudit.hover(root, label: label.rawValue + (rest.map { " " + $0 } ?? "")) }
+        case ("reminder-key", let key?, _) where isPassive && ["tab", "backtab"].contains(key.rawValue):
+            guard let window = reminderEditor?.contentView?.window else { return }
+            let backward = key.rawValue == "backtab"
+            let characters = backward ? "\u{19}" : "\t"
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: backward ? .shift : [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 48) else { return }
+            NSApp.sendEvent(event)
         case ("reminder-key", let key?, _):
             guard let root = reminderEditor?.contentView else { return }
             func field(in view: NSView) -> NSTextField? {

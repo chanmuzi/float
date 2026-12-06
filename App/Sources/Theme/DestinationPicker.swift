@@ -28,7 +28,7 @@ package struct DestinationPicker: View {
         let destination = choices.first { $0.id == selectedID }?.destination ?? current
         ValuePopup(label: title, value: destination?.name ?? "캘린더 앱 기본값",
                    dot: destination?.color.map { Self.dot($0, theme: theme) }, theme: theme, inSettings: inSettings, fillsRow: !inSettings,
-                   menuOffset: CGSize(width: theme.space(.sp3), height: theme.space(.sp1)), makeMenu: makeMenu) { item in choose(item.representedObject as? String) }
+                   scheduleField: !inSettings, menuOffset: CGSize(width: theme.space(.sp3), height: theme.space(.sp1)), makeMenu: makeMenu) { item in choose(item.representedObject as? String) }
     }
 
     private func makeMenu() -> NSMenu {

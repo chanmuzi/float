@@ -10,6 +10,8 @@ struct ScheduleDetail: View {
     let theme: Theme
     private enum Field: Hashable { case title, day, start, end, allDay, calendar, alert }
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var dayHovered = false
     @State private var lastFocus: Field = .title
     @FocusState private var focus: Field?
     private var destination: ScheduleDestination? { model.destinationForItem(item) }
@@ -56,10 +58,19 @@ struct ScheduleDetail: View {
             }.padding(.horizontal, theme.component(.scheduleInset)).frame(height: theme.shape(.chromeHeight))
             row("clock") {
                 HStack(spacing: theme.component(.iconButtonGap)) {
-                    Button { model.showDates() } label: {
+                    Button {
+                        if model.datePicker == nil { model.showDates() } else { model.datePicker = nil }
+                    } label: {
                         label(dateLabel).fixedSize().frame(height: theme.component(.controlHeight))
-                    }.buttonStyle(SettingsButton(theme: theme, selected: model.datePicker != nil)).focused($focus, equals: .day)
-                        .background(DatePickerAnchor(model: model))
+                            .padding(.horizontal, theme.component(.settingsNavHoverOutset))
+                            .background(dayHovered || model.datePicker != nil ? theme.color(.hover) : .clear,
+                                        in: RoundedRectangle(cornerRadius: theme.component(.settingsNavHoverRadius)))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).focused($focus, equals: .day)
+                        .onHover { dayHovered = $0 }
+                        .animation(reduced ? nil : theme.motion.animation, value: dayHovered || model.datePicker != nil)
+                        .background(DatePickerRegion(model: model, content: false))
+                        .padding(.leading, -theme.component(.settingsNavHoverOutset))
                     if !model.dateOnly {
                         HStack(spacing: 0) {
                             timeField(isEnd: false)
@@ -70,6 +81,12 @@ struct ScheduleDetail: View {
                         }
                     }
                 }
+            }
+            if let state = model.datePicker {
+                ScheduleDatePicker(state: state, model: model, theme: theme)
+                    .background(DatePickerRegion(model: model, content: true))
+                    .padding(.horizontal, theme.component(.scheduleInset))
+                    .transition(.opacity)
             }
             row("sun.max") {
                 label("종일").foregroundStyle(theme.color(.text2))
@@ -86,7 +103,7 @@ struct ScheduleDetail: View {
                                   selectedID: item.pendingCalendarID ?? destination?.calendarID ?? (choices.filter { $0.destination == destination }.count == 1
                                       ? choices.first { $0.destination == destination }?.id : nil), includesDefault: false, theme: theme) { id in
                     if let id { model.chooseCalendar(id) }
-                }.measureScheduleCenter("calendarValue").disabled(choices.isEmpty).focused($focus, equals: .calendar)
+                }.measureScheduleCenter("calendarValue", capHeight: rowFont.capHeight).disabled(choices.isEmpty).focused($focus, equals: .calendar)
             }
             if model.showsAlert {
                 row("bell") {
@@ -94,7 +111,7 @@ struct ScheduleDetail: View {
                     Spacer()
                     ValuePopup.alert(label: "알림", selection: item.alert, defaultLabel: model.defaultAlertLabel,
                                      theme: theme, choose: model.chooseAlert)
-                        .measureScheduleCenter("alertValue").focused($focus, equals: .alert)
+                        .measureScheduleCenter("alertValue", capHeight: rowFont.capHeight).focused($focus, equals: .alert)
                 }
             }
             if let line = item.inlineSource?.line ?? item.todo?.line, line >= 0 {
@@ -104,7 +121,8 @@ struct ScheduleDetail: View {
                     label("본문 \(line + 1)번째 줄").foregroundStyle(theme.color(.text3))
                 }
             }
-        }.font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
+        }.animation(reduced ? nil : theme.motion.animation, value: model.datePicker != nil)
+            .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
             .background(DetailTabOrder(model: model) { backward in
                 let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
                 let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
@@ -141,24 +159,14 @@ struct ScheduleDetail: View {
     private var rowFont: NSFont { theme.nsFont(.body, size: theme.tokens.textStyle(.ui).size) }
 
     private var rangeSeparatorInsets: EdgeInsets {
-        func pixel(_ value: CGFloat) -> CGFloat { (value * displayScale).rounded() / displayScale }
-        func metrics(_ text: String) -> (advance: CGFloat, ink: CGRect) {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: rowFont]))
-            return (CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)), CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
-        }
-
-        // NSDatePicker의 한국어 시각은 '오'로 시작하고 분의 마지막 숫자로 끝난다.
-        // 선택과 누름 영역은 그대로 두고, 글자가 이미 차지한 안쪽 여백만 목표 간격에서 뺀다.
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "~", attributes: [.font: rowFont]))
+        let advance = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        let width = ceil(advance * displayScale) / displayScale
+        let leftBearing = ceil(ink.minX * displayScale) / displayScale
+        let rightBearing = width - (ink.maxX * displayScale).rounded() / displayScale
         let gap = theme.space(.sp2)
-        let edge = theme.component(.scheduleClockInset)
-        let minute = metrics(String(model.calendar.component(.minute, from: model.start) % 10))
-        let mark = metrics("~")
-        let startTrailing = pixel(edge + minute.advance - minute.ink.maxX)
-        let markWidth = ceil(mark.advance * displayScale) / displayScale
-        let markLeading = ceil(mark.ink.minX * displayScale) / displayScale
-        let leading = gap - startTrailing - markLeading
-        let trailing = gap - (markWidth - pixel(mark.ink.maxX)) - edge
-        return EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: trailing)
+        return EdgeInsets(top: 0, leading: gap - leftBearing, bottom: 0, trailing: gap - rightBearing)
     }
 
     private func label(_ value: String) -> some View {
@@ -168,13 +176,11 @@ struct ScheduleDetail: View {
     }
 
     private func timeField(isEnd: Bool) -> some View {
-        ScheduleTextLayout(capHeight: rowFont.capHeight) {
-            ScheduleTimeField(model: model, isEnd: isEnd, theme: theme) { backward in
-                let next: Field = backward ? .day : .allDay
-                lastFocus = next
-                focus = next
-                if backward { model.showDates() }
-            }
+        ScheduleTimeField(model: model, isEnd: isEnd, theme: theme) { backward in
+            let next: Field = backward ? .day : .allDay
+            lastFocus = next
+            focus = next
+            if backward { model.showDates() }
         }
     }
 
@@ -193,17 +199,24 @@ struct ScheduleDetail: View {
     }
 }
 
-private struct DatePickerAnchor: NSViewRepresentable {
+private struct DatePickerRegion: NSViewRepresentable {
     let model: ReminderEditorModel
+    let content: Bool
     func makeNSView(context: Context) -> Host {
         let view = Host()
         view.model = model
+        view.content = content
         return view
     }
     func updateNSView(_ view: Host, context: Context) {}
     final class Host: NSView {
         weak var model: ReminderEditorModel?
-        override func viewDidMoveToWindow() { if window != nil { model?.pickerAnchor = self } }
+        var content = false
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            guard window != nil else { return }
+            if content { model?.pickerContent = self } else { model?.pickerAnchor = self }
+        }
     }
 }
 
@@ -225,6 +238,10 @@ private struct DetailTabOrder: NSViewRepresentable {
                 guard let self, event.window === window, event.keyCode == 48,
                       event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                       (window?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return event }
+                if let model, model.datePicker != nil {
+                    model.tabFromDate(backward: event.modifierFlags.contains(.shift))
+                    return nil
+                }
                 // 시각을 편집하는 동안에는 AppKit이 세그먼트 사이의 Tab을 처리한다.
                 for picker in [model?.startField, model?.endField].compactMap({ $0 }) {
                     if let responder = window?.firstResponder as? NSView,

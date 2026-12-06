@@ -13,6 +13,17 @@ public final class ReminderEditorModel {
     private var completedInList: Set<String> = []
     var listItems: [ScheduleItem] { items.filter { !$0.isCompleted || completedInList.contains($0.id) } }
     #if DEBUG
+    package func previewClockEditing() {
+        guard let startField, let window = startField.window else { return }
+        window.selectKeyView(following: startField.exit)
+        if startField.selected != .hour, let tab = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                      windowNumber: window.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
+                                      isARepeat: false, keyCode: 48) {
+            startField.keyDown(with: tab)
+        }
+        endField?.previewHourHover()
+    }
+
     package var previewCompletionHoverID: String?
     @ObservationIgnored package var previewCenters: [String: CGFloat] = [:]
     #endif
@@ -26,7 +37,7 @@ public final class ReminderEditorModel {
     public var displayOptions = NoteDisplayOptions()
     public var calendarChoices: (ScheduleItem.Kind) -> [CalendarChoice] = { _ in [] }
     @ObservationIgnored weak var pickerAnchor: NSView?
-    @ObservationIgnored public weak var pickerWindow: NSWindow?
+    @ObservationIgnored weak var pickerContent: NSView?
     func applyExpression(_ expression: DateTimeExpression) {
         if expression.isDateOnly && expression.end == nil { changeDay(expression.start); return }
         let duration = end.timeIntervalSince(start)

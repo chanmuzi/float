@@ -72,6 +72,8 @@ struct ScheduleDetail: View {
                     }.buttonStyle(.plain).focused($focus, equals: .day)
                         .onHover { dayHovered = $0 }
                         .animation(reduced ? nil : theme.motion.animation, value: dayHighlighted)
+                        // 부모가 정한 자리는 움직임 밖에 둔다. 날짜 고르기가 열리는 순간 날짜가 날아가 보였다.
+                        .geometryGroup()
                         .background(DatePickerRegion(model: model, content: false))
                         .padding(.leading, -theme.component(.settingsNavHoverOutset))
                     if !model.dateOnly {

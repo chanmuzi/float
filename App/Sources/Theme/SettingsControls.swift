@@ -41,6 +41,8 @@ package struct SettingsSwitchTrack: View {
             .frame(height: theme.component(.controlHeight)).contentShape(Rectangle())
             .animation(reduced ? nil : theme.motion.animation, value: highlighted)
             .animation(reduced ? nil : theme.motion.animation, value: isOn)
+            // 부모가 정한 자리는 움직임 밖에 둔다. 같은 순간에 줄이 밀리면 스위치가 날아가 보인다.
+            .geometryGroup()
     }
 }
 

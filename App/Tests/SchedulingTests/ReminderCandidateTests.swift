@@ -533,8 +533,63 @@ import Scheduling
     }
 
     /// 점 단추(뒤집힌 좌표) 아래에 열고, 날짜 고르기를 펼치고 접는 동안 위쪽은 제자리에 둔 채 dur 동안 늘고 준다.
-    // scheduleFocusLoop 뒤에 돌면 일정 창을 연 비동기 테스트에서 테스트 프로세스가 결과 없이 끝난다(원인 미확인).
-    // 이 스위트는 선언 순서로 돌므로 그보다 앞인 이 파일에 둔다.
+    /// 날짜 고르기를 펼치거나 종일을 바꾸는 순간 날짜 칸과 종일 스위치가 다른 자리에서 날아오지 않는다.
+    @Test func scheduleRowsDoNotFlyWhenLayoutChanges() async throws {
+        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("fly-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FileNoteStore(location: .isolated(notesDirectory: directory))
+        let id = try store.create(NoteDraft(title: "날짜")).id
+        let item = ScheduleItem(start: now, title: "날짜")
+        try store.update(id) { $0.schedules = [item] }
+        let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+        let owner = NSPanel(contentRect: CGRect(x: 300, y: 800, width: 200, height: 100),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        defer { coordinator.close(); owner.orderOut(nil) }
+        owner.alphaValue = 0
+        owner.orderFront(nil)
+        let dot = NSButton(frame: CGRect(x: 90, y: 40, width: 20, height: 20))
+        owner.contentView?.addSubview(dot)
+        try coordinator.show(id, anchor: dot, selectedID: item.id)
+        await waitOnMain(0.4)
+        let root = try #require(coordinator.contentView)
+        let model = try #require(coordinator.model)
+        /// 띠 안에서 바탕보다 어두운 픽셀의 범위.
+        @MainActor func ink(x: ClosedRange<CGFloat>, y: ClosedRange<CGFloat>, below level: CGFloat) throws -> [Int] {
+            let bitmap = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+            root.cacheDisplay(in: root.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / root.bounds.width
+            var box = [Int.max, -1, Int.max, -1]
+            for py in Int(y.lowerBound * scale)..<Int(y.upperBound * scale) {
+                for px in Int(x.lowerBound * scale)..<Int(x.upperBound * scale)
+                where (bitmap.colorAt(x: px, y: py)?.usingColorSpace(.sRGB)?.redComponent ?? 1) < level {
+                    box = [min(box[0], px), max(box[1], px), min(box[2], py), max(box[3], py)]
+                }
+            }
+            return box
+        }
+        let dayBand = (x: CGFloat(30)...CGFloat(130), y: CGFloat(60)...CGFloat(100))
+        let resting = try ink(x: dayBand.x, y: dayBand.y, below: 0.4)
+        for open in [true, false] {
+            if open { model.showDates() } else { model.datePicker = nil }
+            for _ in 0..<8 {
+                await waitOnMain(0.012)
+                #expect(try ink(x: dayBand.x, y: dayBand.y, below: 0.4) == resting, "날짜 \(open)")
+            }
+        }
+        // 종일 스위치: 켜고 끄는 동안 세로 자리는 그대로다(색과 손잡이만 움직인다).
+        let switchBand = (x: CGFloat(240)...CGFloat(272), y: CGFloat(95)...CGFloat(125))
+        let rows = try ink(x: switchBand.x, y: switchBand.y, below: 0.97)
+        for value in [true, false] {
+            model.setAllDay(value)
+            for _ in 0..<8 {
+                await waitOnMain(0.012)
+                let box = try ink(x: switchBand.x, y: switchBand.y, below: 0.97)
+                #expect(box[2] == rows[2] && box[3] == rows[3], "종일 \(value) \(box) / \(rows)")
+            }
+        }
+    }
+
     @Test func schedulePopoverOpensBelowTheDotAndResizesSmoothly() async throws {
         let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(), isDirectory: true)
             .appendingPathComponent("popover-size-\(UUID())")

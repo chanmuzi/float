@@ -10,19 +10,48 @@ struct ScheduleDatePicker: View {
     let cancel: () -> Void
     let tab: ((Bool) -> Void)?
     let theme: Theme
+    var inline = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var requestedInputFocus = false
+    @State private var hoveredDay: Date?
+    @FocusState private var inputFocused: Bool
     @FocusState private var gridFocused: Bool
     private let quick = [("오늘", "sun.max"), ("내일", "arrow.right"), ("다음 주", "calendar")]
 
     var body: some View {
+        if inline {
+            VStack(spacing: 0) {
+                rule
+                content
+                    .padding(.top, theme.component(.iconButtonGap))
+                    .padding(.horizontal, theme.space(.sp1))
+                    .padding(.bottom, theme.space(.sp1))
+            }.padding(.top, theme.component(.iconButtonGap))
+        } else {
+            content.padding(theme.component(.chromePaddingEnd))
+                .frame(width: theme.component(.datePickerWidth))
+                .background(theme.color(.surface), in: RoundedRectangle(cornerRadius: theme.component(.pickerRadius)))
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !state.choosingMonth {
                 CommandTextField(text: $state.input, theme: theme, placeholder: "날짜를 입력하세요",
+                                 font: inline ? theme.nsFont(.body, size: theme.tokens.textStyle(.ui).size) : nil,
                                  submit: confirm, cancel: cancel, move: { delta in
                     if let index = state.quickIndex {
                         state.quickIndex = min(2, max(0, index + delta))
                         state.input = ""
                     } else { state.moveDay(delta * 7) }
                 }, moveDay: state.moveDay, tab: tab)
+                .focused($inputFocused)
+                .onAppear {
+                    if inline && !requestedInputFocus {
+                        requestedInputFocus = true
+                        inputFocused = true
+                    }
+                }
                 .padding(.horizontal, theme.space(.sp2)).frame(height: theme.component(.rowHeight))
                 rule.padding(.bottom, theme.component(.iconButtonGap))
                 ForEach(quick.indices, id: \.self) { index in
@@ -72,9 +101,7 @@ struct ScheduleDatePicker: View {
                     return .handled
                 }
         }.font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
-            .foregroundStyle(theme.color(.text)).padding(theme.component(.chromePaddingEnd))
-            .frame(width: theme.component(.datePickerWidth)).fixedSize(horizontal: false, vertical: true)
-            .background(theme.color(.surface), in: RoundedRectangle(cornerRadius: theme.component(.pickerRadius)))
+            .foregroundStyle(theme.color(.text)).fixedSize(horizontal: false, vertical: true)
             .focusEffectDisabled().onExitCommand(perform: cancel)
     }
 
@@ -108,7 +135,7 @@ struct ScheduleDatePicker: View {
         }.buttonStyle(SettingsButton(theme: theme, selected: false)).accessibilityLabel(label)
     }
     private var days: some View {
-        VStack(spacing: theme.shape(.borderWidth)) {
+        VStack(spacing: inline ? 0 : theme.shape(.borderWidth)) {
             HStack(spacing: 0) {
                 ForEach(["일","월","화","수","목","금","토"], id: \.self) { day in
                     Text(day).font(theme.font(.librarySection)).foregroundStyle(theme.color(.text3))
@@ -126,17 +153,29 @@ struct ScheduleDatePicker: View {
                                 .font(theme.font(.rowSub)).monospacedDigit()
                                 .foregroundStyle(theme.color(today ? .warn : date < state.calendar.startOfDay(for: state.now) ? .text3 : .text))
                                 .frame(width: theme.component(.dateIndicator), height: theme.component(.dateIndicator))
-                                .background(selected ? theme.color(.selected) : .clear, in: Circle())
+                                .background(selected ? theme.color(.selected) : dayHovered(date) ? theme.color(.hover) : .clear, in: Circle())
                                 .frame(width: theme.component(.dateCell), height: theme.component(.dateCell))
                                 .contentShape(Rectangle())
+                                .onHover { inside in
+                                    if inside { hoveredDay = date } else if hoveredDay == date { hoveredDay = nil }
+                                }
+                                .animation(reduced ? nil : theme.motion.animation, value: dayHovered(date))
                         }.buttonStyle(.plain).focusable(false).frame(maxWidth: .infinity)
                             .accessibilityLabel(state.format(date, "yyyy년 M월 d일 E"))
                     }
                 }
             }
-        }.padding(.horizontal, theme.space(.sp1)).padding(.bottom, theme.space(.sp1))
+        }.padding(.horizontal, inline ? 0 : theme.space(.sp1)).padding(.bottom, inline ? 0 : theme.space(.sp1))
             .background(WeekScroll(step: theme.component(.dateCell), move: state.scrollWeeks))
     }
+    private func dayHovered(_ date: Date) -> Bool {
+        guard inline else { return false }
+        #if DEBUG
+        if let preview = state.previewHoverDay { return state.calendar.isDate(date, inSameDayAs: preview) }
+        #endif
+        return hoveredDay == date
+    }
+
     private var months: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: theme.component(.chromePaddingEnd)) {
             ForEach(1...12, id: \.self) { index in
@@ -184,7 +223,7 @@ private struct WeekScroll: NSViewRepresentable {
 extension ScheduleDatePicker {
     init(state: ScheduleDateSelection, model: ReminderEditorModel, theme: Theme) {
         self.init(state: state, select: model.changeDay, apply: model.applyExpression,
-                  cancel: { model.datePicker = nil }, tab: model.tabFromDate, theme: theme)
+                  cancel: { model.datePicker = nil }, tab: model.tabFromDate, theme: theme, inline: true)
     }
 }
 

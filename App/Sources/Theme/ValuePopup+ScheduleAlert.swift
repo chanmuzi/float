@@ -8,7 +8,7 @@ extension ValuePopup {
         let choices = ScheduleAlert.choices(including: selection)
         let offset = inSettings ? CGSize(width: theme.space(.sp3), height: theme.space(.sp1)) : nil
         return Self(label: label, value: selection?.label ?? defaultLabel ?? "", theme: theme, inSettings: inSettings,
-                    menuOffset: offset) {
+                    scheduleField: !inSettings, menuOffset: offset) {
             let menu = NSMenu()
             menu.autoenablesItems = false
             menu.minimumWidth = theme.component(inSettings ? .calendarMenuWidth : .noteMenuWidth)

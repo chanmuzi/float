@@ -10,6 +10,9 @@ public final class ScheduleDateSelection {
     let now: Date
     public private(set) var week: Date
     var cursor: Date
+    #if DEBUG
+    package var previewHoverDay: Date?
+    #endif
     var monthCursor: Date?
     var month: Date
     public var choosingMonth = false

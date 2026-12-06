@@ -9,7 +9,6 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
     private let notes: any NoteStoring
     private let theme: Theme
     private var popover: NSPopover?
-    private var datePanel: DatePanel?
     private var preview: ReminderPreviewPanel?
     private weak var originWindow: NSWindow?
     private weak var originResponder: NSResponder?
@@ -50,12 +49,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
             view.layer?.masksToBounds = true
             panel.isFloatingPanel = true
             panel.hidesOnDeactivate = false
-            if let window = anchor.window {
-                let rect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-                let visible = window.screen?.visibleFrame ?? window.frame
-                panel.setFrameOrigin(NSPoint(x: max(visible.minX, min(rect.midX - size.width / 2, visible.maxX - size.width)),
-                                             y: rect.minY - size.height >= visible.minY ? rect.minY - size.height : rect.maxY))
-            }
+            positionPreview(panel, size: size)
             panel.orderFrontRegardless()
             preview = panel
         } else {
@@ -69,61 +63,17 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
             value.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         }
         observeDismissal()
-        observeDatePicker(model)
         trackSize(model)
     }
 
-    private func observeDatePicker(_ model: ReminderEditorModel) {
-        withObservationTracking {
-            let state = model.datePicker
-            _ = state?.choosingMonth
-        } onChange: { [weak self, weak model] in
-            DispatchQueue.main.async {
-                guard let self, let model, self.model === model else { return }
-                self.observeDatePicker(model)
-            }
-        }
-        presentDates(model)
-    }
-
-    private func presentDates(_ model: ReminderEditorModel) {
-        let state = model.datePicker
-        if let state, let anchor = model.pickerAnchor, let parent = anchor.window {
-            let panel: DatePanel
-            if let existing = datePanel { panel = existing }
-            else {
-                panel = DatePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-                panel.acceptsKeys = allowsKeyWindows
-                panel.isOpaque = false
-                panel.backgroundColor = .clear
-                panel.hasShadow = true
-                panel.isReleasedWhenClosed = false
-                panel.appearance = parent.effectiveAppearance
-                panel.contentView = NSHostingView(rootView: ScheduleDatePicker(state: state, model: model, theme: theme))
-                datePanel = panel
-                model.pickerWindow = panel
-                parent.addChildWindow(panel, ordered: .above)
-            }
-            let size = panel.contentView!.fittingSize
-            let rect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-            let screen = parent.screen?.visibleFrame ?? rect
-            let x = max(screen.minX, min(rect.minX, screen.maxX - size.width))
-            let y = rect.minY - size.height >= screen.minY ? rect.minY - size.height : min(rect.maxY, screen.maxY - size.height)
-            panel.setFrame(CGRect(origin: CGPoint(x: x, y: y), size: size), display: true)
-            if allowsKeyWindows { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
-        } else if datePanel != nil {
-            closeDates()
-            if allowsKeyWindows { contentView?.window?.makeKey() }
-        }
-    }
-
-    private func closeDates() {
-        if let panel = datePanel {
-            panel.parent?.removeChildWindow(panel)
-            panel.orderOut(nil)
-            panel.contentView = nil
-            datePanel = nil
-        }
+    private func positionPreview(_ panel: NSPanel, size: CGSize) {
+        guard let anchor = anchorView, let window = anchor.window else { panel.setContentSize(size); return }
+        let rect = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let visible = window.screen?.visibleFrame ?? window.frame
+        let x = max(visible.minX, min(rect.midX - size.width / 2, visible.maxX - size.width))
+        let below = rect.minY - size.height
+        let y = below >= visible.minY ? below : max(visible.minY, min(rect.maxY, visible.maxY - size.height))
+        panel.setFrame(CGRect(origin: CGPoint(x: x, y: y), size: size), display: true)
     }
 
     private func observeDismissal() {
@@ -141,14 +91,14 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
                                name: NSWindow.willCloseNotification, object: originWindow)
         }
         outsideClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            guard let self, event.window !== self.datePanel else { return event }
+            guard let self else { return event }
             // 연 단추를 다시 누르면 닫기만 한다. 누름을 넘기면 단추가 같은 창을 다시 연다.
             if event.type == .leftMouseDown, Self.hits(event, self.anchorView) {
                 self.dismiss(restoringFocus: true)
                 return nil
             }
             if event.window !== self.contentView?.window { self.dismiss(restoringFocus: false) }
-            else if self.datePanel != nil {
+            else if self.model?.datePicker != nil, !Self.hits(event, self.model?.pickerContent) {
                 self.model?.datePicker = nil
                 if event.type == .leftMouseDown, Self.hits(event, self.model?.pickerAnchor) { return nil }
             }
@@ -177,22 +127,23 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// 편집 창 자신, 날짜 고르기, 편집 창에서 연 메뉴가 키 창이 되어도 편집을 이어 간다.
+    /// 편집 창 자신이나 여기서 연 메뉴가 키 창이 되어도 편집을 이어 간다.
     /// 행을 직접 그린 NSMenu는 열릴 때 메뉴 창이 키 창이 된다(캘린더와 알림 값 메뉴).
     private func keepsEditorOpen(_ window: NSWindow) -> Bool {
-        window === datePanel || window === contentView?.window || window.level == .popUpMenu
+        window === contentView?.window || window.level == .popUpMenu
     }
 
     private func trackSize(_ model: ReminderEditorModel) {
         withObservationTracking {
             _ = model.listItems; _ = model.selectedID; _ = model.error
+            _ = model.datePicker?.choosingMonth
         } onChange: { [weak self, weak model] in
             DispatchQueue.main.async {
                 guard let self, let model, self.model === model, let view = self.contentView else { return }
                 guard !model.listItems.isEmpty else { self.close(); return }
                 let size = view.fittingSize
                 self.popover?.contentSize = size
-                self.preview?.setContentSize(size)
+                if let preview = self.preview { self.positionPreview(preview, size: size) }
                 self.trackSize(model)
             }
         }
@@ -231,7 +182,6 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
     private func clearPresentation() {
         NotificationCenter.default.removeObserver(self)
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
-        closeDates()
         outsideClickMonitor = nil
         popover = nil
         preview = nil
@@ -248,11 +198,5 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
 }
 private final class ReminderPreviewPanel: NSPanel {
     override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
-private final class DatePanel: NSPanel {
-    var acceptsKeys = true
-    override var canBecomeKey: Bool { acceptsKeys }
     override var canBecomeMain: Bool { false }
 }

@@ -214,7 +214,14 @@ import Scheduling
                 if let button = view as? NSButton, button.accessibilityLabel() == "캘린더" { return button }
                 return view.subviews.lazy.compactMap(calendarButton).first
             }
-            let menu = try #require(calendarButton(in: host)?.menu)
+            let button = try #require(calendarButton(in: host))
+            let frame = button.convert(button.bounds, to: host)
+            let outset = theme.component(.settingsNavHoverOutset)
+            let contentStart = theme.space(.sp1) + 2 * theme.component(.scheduleInset) + theme.component(.iconLarge)
+            #expect(frame.height == theme.component(.controlHeight))
+            #expect(frame.minX + outset == contentStart)
+            #expect(host.bounds.maxX - frame.maxX + outset == theme.space(.sp1) + theme.component(.scheduleInset))
+            let menu = try #require(button.menu)
             let rows = menu.items.compactMap { $0.view as? PickerMenuRow }
             #expect(rows.count == 4 && rows.allSatisfy { $0.frame.height == 28 && $0.textFont.pointSize == 13 })
             #expect(menu.items.first { $0.title == "개인 일정" }?.state == .on)
@@ -258,13 +265,11 @@ import Scheduling
             }
             let startEdge = Int((startRect.width * scale).rounded())
             let endEdge = Int(((endRect.minX - range.minX) * scale).rounded())
-            let lastStart = try #require(ink.last { $0 < startEdge })
             let separator = ink.filter { $0 >= startEdge && $0 < endEdge }
             let firstMark = try #require(separator.first)
             let lastMark = try #require(separator.last)
-            let firstEnd = try #require(ink.first { $0 >= endEdge })
-            let left = CGFloat(firstMark - lastStart - 1) / scale
-            let right = CGFloat(firstEnd - lastMark - 1) / scale
+            let left = CGFloat(firstMark - startEdge) / scale
+            let right = CGFloat(endEdge - lastMark - 1) / scale
             let gap = try Theme.bundled().space(.sp2)
             print("시간 범위 간격", left, right)
             #expect(left == gap && right == gap)
@@ -333,6 +338,173 @@ import Scheduling
         }
     }
 
+    @Test func inlineDateInputCommitsCancelsAndMovesFocusInBothDirections() async throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("inline-date-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FileNoteStore(location: .isolated(notesDirectory: directory))
+        let id = try store.create(NoteDraft(title: "날짜")).id
+        let date = now
+        let model = try ReminderEditorModel(noteID: id, notes: store, calendar: calendar, now: { date })
+        let item = ScheduleItem(start: now, end: now.addingTimeInterval(3600), title: "날짜")
+        try store.update(id) { $0.schedules = [item] }
+        model.reload()
+        model.select(item.id)
+        let host = NSHostingView(rootView: ReminderEditorView(model: model, theme: try Theme.bundled(), close: {}))
+        let window = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        @MainActor func settle() async throws { try await Task.sleep(for: .milliseconds(220)) }
+        @MainActor func open() async throws -> NSTextView {
+            model.showDates()
+            try await settle()
+            let field = try #require(FieldGeometry.fields(in: host).first { $0.accessibilityLabel() == "날짜를 입력하세요" })
+            return try #require(field.currentEditor() as? NSTextView)
+        }
+        try await settle()
+        let first = try await open()
+        first.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(model.datePicker?.quickIndex == 1)
+        first.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(model.datePicker?.quickIndex == 0)
+        first.insertText("내일", replacementRange: NSRange(location: 0, length: 0))
+        first.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(model.datePicker == nil && calendar.component(.day, from: model.start) == 19)
+        try await settle()
+        try await open().doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(model.datePicker == nil && model.selectedID == item.id)
+        try await settle()
+        try await open().doCommand(by: #selector(NSResponder.insertTab(_:)))
+        try await settle()
+        #expect(model.datePicker == nil && window.firstResponder === model.startField)
+        try await open().doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        try await settle()
+        let title = try #require(FieldGeometry.fields(in: host).first { $0.accessibilityLabel() == "제목" })
+        #expect(model.datePicker == nil && title.currentEditor() === window.firstResponder)
+    }
+
+    @Test func clockPeriodActionAndNativeKeysPreserveEventDuration() throws {
+        try fixture { model, store, id in
+            let item = ScheduleItem(start: now, end: now.addingTimeInterval(3600), title: "시각")
+            try store.update(id) { $0.schedules = [item] }
+            model.reload()
+            model.select(item.id)
+            let theme = try Theme.bundled()
+            let host = NSHostingView(rootView: ReminderEditorView(model: model, theme: theme, close: {}))
+            let window = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            window.contentView = host
+            defer { window.makeFirstResponder(nil); window.contentView = nil }
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            let start = try #require(model.startField)
+            let parts = start.segments
+            #expect(parts.map(\.part) == [.period, .hour, .minute])
+            let period = try #require(parts.first?.ink)
+            @MainActor func key(_ code: UInt16, _ text: String, backward: Bool = false) throws {
+                let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: backward ? .shift : [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+                start.keyDown(with: event)
+            }
+            window.makeFirstResponder(start)
+            #expect(start.pressSegment(at: period.midX) == .period)
+            #expect(start.selected == .period && calendar.component(.hour, from: model.start) == 22)
+            try key(48, "\t")
+            #expect(start.selected == .hour)
+            try key(19, "2")
+            #expect(calendar.component(.hour, from: model.start) == 14)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.hour, from: model.start) == 15)
+            try key(48, "\t")
+            #expect(start.selected == .minute)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.minute, from: model.start) == 1)
+            try key(48, "\u{19}", backward: true)
+            #expect(start.selected == .hour)
+            try key(123, "\u{f702}")
+            #expect(start.selected == .period)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.hour, from: model.start) == 3)
+            #expect(start.pressSegment(at: period.midX) == .period)
+            #expect(calendar.component(.hour, from: model.start) == 15)
+            let saved = try #require(store.load(id).schedules.first)
+            #expect(saved.start == model.start && saved.end?.timeIntervalSince(saved.start) == 3600)
+            try key(48, "\t")
+            try key(48, "\t")
+            try key(48, "\t")
+            let end = try #require(model.endField)
+            #expect(window.firstResponder === end && end.selected == .period)
+            let back = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: "\u{19}", charactersIgnoringModifiers: "\u{19}", isARepeat: false, keyCode: 48))
+            end.keyDown(with: back)
+            #expect(window.firstResponder === start && start.selected == .minute)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.minute, from: model.start) == 2)
+        }
+    }
+
+    @Test func clickingVisibleClockDigitsEditsThatNativeSegment() throws {
+        try fixture { model, store, id in
+            let item = ScheduleItem(start: now, end: now.addingTimeInterval(3600), title: "시각")
+            try store.update(id) { $0.schedules = [item] }
+            model.reload()
+            model.select(item.id)
+            let theme = try Theme.bundled()
+            let host = NSHostingView(rootView: ReminderEditorView(model: model, theme: theme, close: {}))
+            let window = NSPanel(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            window.contentView = host
+            defer { window.makeFirstResponder(nil); window.contentView = nil }
+            host.layoutSubtreeIfNeeded()
+            let start = try #require(model.startField)
+            let twoDigitWidth = start.intrinsicContentSize.width
+            let inset = theme.shape(.borderWidth)
+            @MainActor func click(_ part: ScheduleClockPart) throws {
+                let segment = try #require(start.segments.first { $0.part == part })
+                let point = start.convert(CGPoint(x: segment.ink.midX, y: start.bounds.midY), to: nil)
+                let click = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                start.mouseDown(with: click)
+                #expect(window.firstResponder === start && start.selected == part)
+            }
+            @MainActor func key(_ code: UInt16, _ text: String) throws {
+                let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+                start.keyDown(with: event)
+            }
+            try click(.hour)
+            try key(20, "3")
+            #expect(calendar.component(.hour, from: model.start) == 3)
+            #expect(start.intrinsicContentSize.width < twoDigitWidth)
+            let period = try #require(start.segments.first { $0.part == .period })
+            let hour = try #require(start.segments.first { $0.part == .hour })
+            let backgroundGap = hour.ink.minX - period.ink.maxX
+            let visibleGap = backgroundGap + 2 * inset
+            #expect(abs(backgroundGap - 3) < 0.001)
+            #expect(abs(visibleGap - 5) < 0.001)
+            try click(.minute)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.minute, from: model.start) == 1)
+            try click(.hour)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.hour, from: model.start) == 4)
+            // 다른 필드를 거쳐 다시 누를 때도 마지막에 편집했던 칸과 클릭한 칸이 다를 수 있다.
+            try click(.minute)
+            let end = try #require(model.endField)
+            window.makeFirstResponder(end)
+            try click(.hour)
+            try key(126, "\u{f700}")
+            #expect(calendar.component(.hour, from: model.start) == 5 && calendar.component(.minute, from: model.start) == 1)
+            try click(.period)
+            #expect(calendar.component(.hour, from: model.start) == 17)
+            #expect(model.end.timeIntervalSince(model.start) == 3600)
+        }
+    }
+
     @Test func schedulePopoverOutsideClickDismissesWhileInsideClickKeepsDraft() throws {
         try fixture { _, store, id in
             let item = ScheduleItem(start: now, title: "기존 일정")
@@ -393,14 +565,40 @@ import Scheduling
             try coordinator.show(id, anchor: anchor, selectedID: item.id)
             let model = try #require(coordinator.model)
             let popup = try #require(coordinator.contentView?.window)
-            let dateButton = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 20))
-            popup.contentView?.addSubview(dateButton)
-            model.pickerAnchor = dateButton
+            let closedSize = popup.frame.size
             model.showDates()
-            // 날짜 창은 관찰 알림 뒤 다음 차례에 뜬다.
-            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
-            #expect(model.pickerWindow != nil)
+            try await Task.sleep(for: .milliseconds(100))
+            let region = try #require(model.pickerContent)
+            #expect(region.window === popup && popup.childWindows?.isEmpty != false)
+            #expect(popup.frame.width == closedSize.width && popup.frame.height > closedSize.height)
+            let openHeight = popup.frame.height
+            let state = try #require(model.datePicker)
+            state.choosingMonth = true
+            try await Task.sleep(for: .milliseconds(220))
+            #expect(popup.frame.height > closedSize.height && popup.frame.height < openHeight)
+            state.choosingMonth = false
+            try await Task.sleep(for: .milliseconds(220))
+            #expect(popup.frame.height == openHeight)
+            let root = try #require(popup.contentView)
+            let field = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "날짜를 입력하세요" })
+            #expect(field.font?.pointSize == 13)
+            let dateButton = try #require(model.pickerAnchor)
             try press(popup, at: dateButton.convert(NSPoint(x: 5, y: 5), to: nil))
+            #expect(model.datePicker == nil)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(popup.frame.size == closedSize)
+            model.showDates()
+            try await Task.sleep(for: .milliseconds(220))
+            let inside = try #require(model.pickerContent)
+            @MainActor func secondaryPress(at point: NSPoint) throws {
+                let event = try #require(NSEvent.mouseEvent(with: .otherMouseDown, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: popup.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: 1))
+                NSApp.sendEvent(event)
+            }
+            try secondaryPress(at: inside.convert(NSPoint(x: 1, y: 1), to: nil))
+            #expect(model.datePicker != nil)
+            try secondaryPress(at: .zero)
             #expect(model.datePicker == nil)
             #expect(coordinator.model != nil)
         }

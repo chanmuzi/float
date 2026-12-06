@@ -62,6 +62,7 @@ extension NotePanelCoordinator {
 /// - `input-check <같은 대상> <파일 이름>`: 자동 입력 설정과 조합 상태를 JSON으로 쓴다.
 /// - `date-suggestion <id> [UTF-16 위치]`, `input-command <id|title:id> tab|escape|undo|redo`: 자기 입력 칸의 날짜 제안, 키 경로 확인.
 /// - `activation-sample <파일 이름> [노트 id]`: 마우스 위치 또는 지정한 노트 중앙의 실제 창과 입력 경과 시간을 읽는다.
+/// - `reminder-value-hover`, `reminder-date hover`, `reminder-time-preview`: passive 일정 창의 조작 상태.
 /// - `quit`
 ///
 /// 파일 이름은 출력 폴더 바로 아래의 이름이어야 한다. 경로를 주면 쓰지 않는다.
@@ -299,17 +300,21 @@ final class DebugControl {
                 }
             } catch { AppLog.warning("예정 화면 검사 실패: \(error)") }
         case ("reminder-editor", let id?, _): router.route(.openReminderEditor(id))
+        case ("reminder-time-preview", _, _) where isPassive: reminderEditor?.model?.previewClockEditing()
+        case ("reminder-value-hover", _, _) where isPassive:
+            if let root = reminderEditor?.contentView { DebugViewAudit.hover(root, label: "캘린더") }
         case ("reminder-date", let action?, _):
             guard let model = reminderEditor?.model else { return }
             switch action.rawValue {
             case "open": model.showDates()
+            case "hover" where isPassive: model.datePicker?.previewHoverDay = model.calendar.date(byAdding: .day, value: 1, to: model.start)
             case "scroll": model.datePicker?.scrollWeeks(3)
             case "months": model.datePicker?.choosingMonth = true
             case "close": model.datePicker = nil
             default: break
             }
         case ("date-snapshot", let name?, _):
-            if let url = output(named: name.rawValue) { write(reminderEditor?.model?.pickerWindow, to: url) }
+            if reminderEditor?.model?.datePicker != nil, let url = output(named: name.rawValue) { write(reminderEditor?.contentView?.window, to: url) }
         case ("upcoming-detail", _, _):
             if let model = library?.model {
                 if let entry = model.index.upcoming.first(where: { if case .note = $0 { true } else { false } }) {

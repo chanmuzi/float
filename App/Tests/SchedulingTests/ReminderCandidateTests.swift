@@ -532,6 +532,60 @@ import Scheduling
         }
     }
 
+    /// 점 단추(뒤집힌 좌표) 아래에 열고, 날짜 고르기를 펼치고 접는 동안 위쪽은 제자리에 둔 채 dur 동안 늘고 준다.
+    // scheduleFocusLoop 뒤에 돌면 일정 창을 연 비동기 테스트에서 테스트 프로세스가 결과 없이 끝난다(원인 미확인).
+    // 이 스위트는 선언 순서로 돌므로 그보다 앞인 이 파일에 둔다.
+    @Test func schedulePopoverOpensBelowTheDotAndResizesSmoothly() async throws {
+        let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("popover-size-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FileNoteStore(location: .isolated(notesDirectory: directory))
+        let id = try store.create(NoteDraft(title: "크기")).id
+        let item = ScheduleItem(start: now, title: "크기")
+        try store.update(id) { $0.schedules = [item] }
+        let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+        let owner = NSPanel(contentRect: CGRect(x: 300, y: 800, width: 200, height: 100),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        defer { coordinator.close(); owner.orderOut(nil) }
+        owner.alphaValue = 0
+        owner.orderFront(nil)
+        let dot = NSButton(frame: CGRect(x: 90, y: 40, width: 20, height: 20))
+        #expect(dot.isFlipped)
+        owner.contentView?.addSubview(dot)
+        try coordinator.show(id, anchor: dot, selectedID: item.id)
+        await waitOnMain(0.4)
+        let window = try #require(coordinator.contentView?.window)
+        let root = try #require(coordinator.contentView)
+        let model = try #require(coordinator.model)
+        let anchor = owner.convertToScreen(dot.convert(dot.bounds, to: nil))
+        #expect(window.frame.maxY <= anchor.minY + 1, "\(window.frame) / \(anchor)")
+        let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+        func titleTop() -> CGFloat { window.convertToScreen(title.convert(title.bounds, to: nil)).maxY }
+        let top = window.frame.maxY
+        let resting = titleTop()
+        let closed = window.frame.height
+        for open in [true, false] {
+            if open { model.showDates() } else { model.datePicker = nil }
+            var heights: Set<CGFloat> = []
+            for _ in 0..<30 {
+                await waitOnMain(0.012)
+                heights.insert(window.frame.height)
+                #expect(abs(window.frame.maxY - top) < 0.5)
+                #expect(abs(titleTop() - resting) < 0.5)
+            }
+            // 처음과 끝 말고도 중간 높이를 거친다.
+            #expect(heights.count > 3, "\(open) \(heights.sorted())")
+            #expect(open ? window.frame.height > closed : window.frame.height == closed)
+        }
+    }
+
+    /// 메인 큐를 거쳐 기다린다.
+    private func waitOnMain(_ seconds: Double) async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { continuation.resume() }
+        }
+    }
+
     @Test func clickingTheOpeningControlAgainClosesInsteadOfReopening() async throws {
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(), isDirectory: true).appendingPathComponent("reclick-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }

@@ -14,6 +14,7 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
     private weak var originResponder: NSResponder?
     private weak var anchorView: NSView?
     private var outsideClickMonitor: Any?
+    private var sizeAnimation: Task<Void, Never>?
     public var allowsKeyWindows = true
     public var displayOptions = NoteDisplayOptions() { didSet { model?.displayOptions = displayOptions } }
     public var calendarChoices: (ScheduleItem.Kind) -> [CalendarChoice] = { _ in [] }
@@ -55,13 +56,25 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
             preview = panel
         } else {
             let value = NSPopover()
+            // 일정 창의 크기는 내용의 크기 제약이 아니라 resize가 정한다(dur 동안 늘고 준다).
+            // 내용은 위에 붙어 있어 크기가 바뀌는 동안 위쪽 줄이 제자리에 있다.
+            let container = NSView(frame: NSRect(origin: .zero, size: size))
+            container.clipsToBounds = true
+            container.addSubview(view)
+            view.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: container.topAnchor),
+                view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            ])
             value.contentViewController = NSViewController()
-            value.contentViewController?.view = view
+            value.contentViewController?.view = container
             value.contentSize = size
             value.behavior = .applicationDefined
             value.delegate = self
             popover = value
-            value.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+            // 점 단추(NSButton)는 좌표가 뒤집혀 있다. 화면에서 아래쪽 가장자리에 붙인다(21장).
+            value.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         }
         view.resetFocus()
         model.onSelectionChange = { [weak view] in view?.resetFocus() }
@@ -145,12 +158,39 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
                 guard let self, let model, self.model === model, let view = self.contentView else { return }
                 guard !model.listItems.isEmpty else { self.close(); return }
                 let size = view.fittingSize
-                self.popover?.contentSize = size
+                if let popover = self.popover { self.resize(popover, to: size) }
                 if let preview = self.preview { self.positionPreview(preview, size: size) }
                 self.trackSize(model)
             }
         }
     }
+    /// 팝오버는 크기 변화를 움직이지 않는다. 02장의 dur와 곡선으로 프레임마다 크기를 옮긴다.
+    private func resize(_ popover: NSPopover, to target: CGSize) {
+        sizeAnimation?.cancel()
+        sizeAnimation = nil
+        let start = popover.contentSize
+        let duration = theme.motion.duration
+        guard start != target else { return }
+        guard popover.isShown, duration > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            popover.contentSize = target
+            return
+        }
+        let curve = theme.motion.curve
+        let began = ContinuousClock.now
+        // 팝오버 자신의 움직임이 켜져 있으면 크기를 바꿀 때마다 안에서 다시 배치해 프레임이 늦어진다.
+        popover.animates = false
+        sizeAnimation = Task { @MainActor [weak popover] in
+            while !Task.isCancelled, let popover {
+                let elapsed = (ContinuousClock.now - began) / .seconds(1)
+                let progress = curve.progress(at: elapsed / duration)
+                func between(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + ((b - a) * progress).rounded() }
+                popover.contentSize = CGSize(width: between(start.width, target.width), height: between(start.height, target.height))
+                if elapsed >= duration { popover.animates = true; break }
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+        }
+    }
+
     public func close() { dismiss(restoringFocus: true) }
 
     private func finishComposition() {
@@ -184,6 +224,8 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
 
     private func clearPresentation() {
         NotificationCenter.default.removeObserver(self)
+        sizeAnimation?.cancel()
+        sizeAnimation = nil
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
         popover = nil

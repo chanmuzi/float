@@ -158,6 +158,11 @@ import Scheduling
         let popup = try #require(coordinator.contentView?.window)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: popup)
         #expect(coordinator.model != nil)
+        // 캘린더와 알림 값 메뉴는 열릴 때 메뉴 창이 키 창이 된다.
+        let menuWindow = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        menuWindow.level = .popUpMenu
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: menuWindow)
+        #expect(coordinator.model != nil)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
         #expect(coordinator.model == nil)
 

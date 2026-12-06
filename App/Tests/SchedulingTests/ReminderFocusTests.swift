@@ -160,3 +160,64 @@ extension ReminderCandidateTests {
         return try #require(bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB)).redComponent
     }
 }
+
+extension ReminderCandidateTests {
+    /// 마우스로 제목을 누른 뒤나 한글 조합을 확정하며 누른 Tab도 제목 다음 칸(날짜)으로 간다.
+    @Test func tabLeavesTitleAfterClickOrComposition() throws {
+        try fixture { _, store, id in
+            let item = ScheduleItem(start: now, title: "야세 신발 보러 성수 방문 출발")
+            try store.update(id) { $0.schedules = [item] }
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            let bridge = FakeCalendarBridge()
+            coordinator.calendarChoices = bridge.writableChoices(for:)
+            let owner = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            defer { coordinator.close(); owner.orderOut(nil) }
+            owner.alphaValue = 0
+            owner.orderBack(nil)
+            let anchor = try #require(owner.contentView)
+            for passive in [true, false] {
+                for path in ["stale", "composition"] {
+                    coordinator.allowsKeyWindows = !passive
+                    try coordinator.show(id, anchor: anchor, selectedID: item.id)
+                    pause()
+                    let root = try #require(coordinator.contentView)
+                    let window = try #require(root.window)
+                    let model = try #require(coordinator.model)
+                    let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+                    if path == "stale" {
+                        // Tab으로 캘린더까지 간 뒤 마우스로 제목을 누른 상태.
+                        for _ in 0..<2 { try press(window, backward: true); pause() }
+                        #expect((window.firstResponder as? NSButton)?.accessibilityLabel() == "캘린더")
+                        window.makeFirstResponder(title)
+                        pause()
+                        try press(window)
+                    } else {
+                        window.makeFirstResponder(title)
+                        pause()
+                        let editor = try #require(title.currentEditor() as? NSTextView)
+                        editor.setMarkedText("가", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+                        // 입력기는 조합을 확정한 뒤 Tab을 명령으로 넘긴다.
+                        editor.unmarkText()
+                        editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+                    }
+                    pause()
+                    #expect(model.datePicker != nil, "\(passive) \(path) \(String(describing: window.firstResponder))")
+                    #expect(window.firstResponder !== title.currentEditor() || title.currentEditor() == nil, "\(passive) \(path)")
+                    coordinator.close()
+                }
+            }
+        }
+    }
+
+    private func pause() { RunLoop.main.run(until: Date().addingTimeInterval(0.24)) }
+
+    private func press(_ window: NSWindow, backward: Bool = false) throws {
+        let characters = backward ? "\u{19}" : "\t"
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: backward ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 48))
+        NSApp.sendEvent(key)
+    }
+}

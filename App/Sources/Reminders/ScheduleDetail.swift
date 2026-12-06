@@ -52,7 +52,9 @@ struct ScheduleDetail: View {
                     CommandTextField(text: Binding(get: { model.title }, set: model.changeTitle),
                                      theme: theme, placeholder: "제목", style: .scheduleTitle, focusToken: nil,
                                      submit: { focus = .day; model.showDates() },
-                                     cancel: { model.select(nil) })
+                                     cancel: { model.select(nil) },
+                                     // 한글 조합 중 누른 Tab은 입력기가 확정한 뒤 명령으로 넘어온다.
+                                     tab: { backward in advance(from: .title, backward: backward) })
                         .measureScheduleCenter("title", capHeight: theme.nsFont(.scheduleTitle).capHeight)
                         .focused($focus, equals: .title)
                 }
@@ -124,24 +126,7 @@ struct ScheduleDetail: View {
         }.animation(reduced ? nil : theme.motion.animation, value: model.datePicker != nil)
             .font(theme.font(.body, size: theme.tokens.textStyle(.ui).size))
             .background(ScheduleTabOrder(model: model) { backward, fromControl in
-                let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
-                let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
-                    + (model.showsAlert ? [.alert] : [])
-                let next: Field
-                let current: Field? = switchFocused ? .allDay : focus
-                if fromControl, let current, let index = fields.firstIndex(of: current) {
-                    next = fields[(index + (backward ? -1 : 1) + fields.count) % fields.count]
-                } else {
-                    next = backward ? fields[fields.count - 1] : .title
-                }
-                if next == .start || next == .end {
-                    model.focusTime(isEnd: next == .end, backward: backward)
-                } else if next == .allDay {
-                    model.focusSwitch()
-                } else {
-                    focus = next
-                    if next == .day { model.showDates() }
-                }
+                advance(from: fromControl ? (switchFocused ? .allDay : focus) : nil, backward: backward)
             })
             .onChange(of: model.tabDestination) { _, backward in
                 guard let backward else { return }
@@ -150,6 +135,27 @@ struct ScheduleDetail: View {
                 else { model.focusTime(isEnd: false) }
                 model.tabDestination = nil
             }
+    }
+
+    /// 21장 Tab 순서로 다음 칸에 포커스를 옮긴다. 현재 칸이 없으면 처음(거꾸로는 끝)부터.
+    private func advance(from current: Field?, backward: Bool) {
+        let times: [Field] = model.dateOnly ? [] : (model.hasEnd ? [.start, .end] : [.start])
+        let fields: [Field] = [.title, .day] + times + [.allDay] + (model.calendarChoices(item.kind).isEmpty ? [] : [.calendar])
+            + (model.showsAlert ? [.alert] : [])
+        let next: Field
+        if let current, let index = fields.firstIndex(of: current) {
+            next = fields[(index + (backward ? -1 : 1) + fields.count) % fields.count]
+        } else {
+            next = backward ? fields[fields.count - 1] : .title
+        }
+        if next == .start || next == .end {
+            model.focusTime(isEnd: next == .end, backward: backward)
+        } else if next == .allDay {
+            model.focusSwitch()
+        } else {
+            focus = next
+            if next == .day { model.showDates() }
+        }
     }
 
     private var dayHighlighted: Bool { dayHovered || focus == .day || model.datePicker != nil }

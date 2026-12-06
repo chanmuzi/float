@@ -9,6 +9,8 @@ struct ReminderEditorView: View {
     let close: () -> Void
     @State private var hoverID: String?
     @State private var completionHoverID: String?
+    private enum ListControl: Hashable { case completion(String), detail(String) }
+    @FocusState private var listFocus: ListControl?
     @State private var lastRefresh = Date.distantPast
 
     var body: some View {
@@ -29,6 +31,18 @@ struct ReminderEditorView: View {
                         }
                     }
                 }.frame(height: min(CGFloat(items.count) * theme.component(.scheduleRowHeight), theme.component(.scheduleListMaxHeight)))
+                    .background(ScheduleTabOrder(model: model) { backward, fromControl in
+                        let controls: [ListControl] = items.flatMap { item in
+                            item.kind == .reminder ? [.completion(item.id), .detail(item.id)] : [.detail(item.id)]
+                        }
+                        guard !controls.isEmpty else { return }
+                        if fromControl, let listFocus, let index = controls.firstIndex(of: listFocus) {
+                            self.listFocus = controls[(index + (backward ? -1 : 1) + controls.count) % controls.count]
+                        } else {
+                            listFocus = backward ? controls.last : controls.first
+                        }
+                    })
+                    .onDisappear { listFocus = nil }
                     .onScheduleRefresh(at: next) { lastRefresh = model.now() }
             }
             if let error = model.error { Text(error).font(theme.font(.rowSub)).foregroundStyle(theme.color(.warn)) }
@@ -50,7 +64,7 @@ struct ReminderEditorView: View {
         let presentation = model.presentation(item, at: now)
         return HStack(spacing: theme.component(.scheduleInset) - (size - theme.component(.iconLarge)) / 2) {
             if item.kind == .reminder {
-                let hovered = completionHovered(item.id)
+                let hovered = completionHovered(item.id) || listFocus == .completion(item.id)
                 Button { model.toggleCompleted(item.id) } label: {
                     ScheduleMarker(item: item, destination: destination, theme: theme, highlighted: hovered)
                         .frame(width: size, height: size)
@@ -59,6 +73,7 @@ struct ReminderEditorView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .focused($listFocus, equals: .completion(item.id))
                 .onHover { completionHoverID = $0 ? item.id : nil }
                 .accessibilityLabel((item.isCompleted ? "완료 해제 " : "완료 ") + title)
                 .accessibilityValue(item.isCompleted ? "완료됨" : "미완료")
@@ -82,9 +97,9 @@ struct ReminderEditorView: View {
                     }
                     Image(systemName: "chevron.right").font(theme.font(.librarySection)).foregroundStyle(theme.color(.text3))
                 }.padding(.trailing, theme.space(.sp2)).frame(height: theme.component(.scheduleRowHeight))
-                    .contentShape(Rectangle()).background(hoverID == item.id ? theme.color(.hover) : .clear,
+                    .contentShape(Rectangle()).background(hoverID == item.id || listFocus == .detail(item.id) ? theme.color(.hover) : .clear,
                         in: RoundedRectangle(cornerRadius: theme.shape(.controlRadius)))
-            }.buttonStyle(.plain).onHover { hoverID = $0 ? item.id : nil }
+            }.buttonStyle(.plain).focused($listFocus, equals: .detail(item.id)).onHover { hoverID = $0 ? item.id : nil }
         }.padding(.leading, theme.space(.sp2) - (size - theme.component(.iconLarge)) / 2)
             .animation(theme.motion.animation, value: completionHoverID)
     }

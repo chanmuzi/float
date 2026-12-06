@@ -10,14 +10,15 @@ public struct CommandTextField: NSViewRepresentable {
     let ranges: [NSRange]
     private var reportLineSpace: ((CommandLineSpace) -> Void)?
     let wraps: Bool
-    let focusToken: Int
+    /// nil이면 창에 붙을 때 포커스를 요청하지 않고 편집을 시작할 때 끝에 커서를 둔다.
+    let focusToken: Int?
     let submit: () -> Void
     let cancel: () -> Void
     let move: (Int) -> Void
     let moveDay: ((Int) -> Void)?
     let tab: ((Bool) -> Void)?
     public init(text: Binding<String>, theme: Theme, placeholder: String, style: TextStyle = .body, font: NSFont? = nil,
-                ranges: [NSRange] = [], focusToken: Int = 0, wraps: Bool = false, submit: @escaping () -> Void, cancel: @escaping () -> Void,
+                ranges: [NSRange] = [], focusToken: Int? = 0, wraps: Bool = false, submit: @escaping () -> Void, cancel: @escaping () -> Void,
                 move: @escaping (Int) -> Void = { _ in }, moveDay: ((Int) -> Void)? = nil, tab: ((Bool) -> Void)? = nil) {
         _text = text; self.theme = theme; self.placeholder = placeholder; self.font = font ?? theme.nsFont(style)
         self.moveDay = moveDay
@@ -34,6 +35,7 @@ public struct CommandTextField: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> CommandInputField {
         let field = CommandField(theme: theme)
+        field.focusesOnAttach = focusToken != nil
         if wraps {
             field.maximumNumberOfLines = 0
             field.cell?.isScrollable = false
@@ -48,13 +50,17 @@ public struct CommandTextField: NSViewRepresentable {
     public func updateNSView(_ field: CommandInputField, context: Context) {
         context.coordinator.parent = self
         if let field = field as? CommandField {
+            field.focusesOnAttach = focusToken != nil
             field.reportLineSpace = reportLineSpace
             field.scheduleMeasurement()
         }
-        if context.coordinator.focusToken != focusToken {
-            context.coordinator.focusToken = focusToken
-            DispatchQueue.main.async { [weak field] in if let field { field.window?.makeFirstResponder(field) } }
+        if let focusToken, context.coordinator.focusToken != focusToken {
+            DispatchQueue.main.async { [weak field, weak coordinator = context.coordinator] in
+                guard let field, coordinator?.focusToken == focusToken else { return }
+                field.window?.makeFirstResponder(field)
+            }
         }
+        context.coordinator.focusToken = focusToken
         field.apply(font: font, ink: theme.nsColor(.text), placeholder: placeholder,
                     placeholderInk: theme.nsColor(.text3, on: .surface3))
         if field.stringValue != text, !((field.currentEditor() as? NSTextView)?.hasMarkedText() ?? false) {
@@ -121,6 +127,7 @@ public struct CommandTextField: NSViewRepresentable {
     }
 }
 private final class CommandField: CommandInputField {
+    var focusesOnAttach = true
     var reportLineSpace: ((CommandLineSpace) -> Void)?
     private var measurementPending = false
     private var lastSpace: CommandLineSpace?
@@ -145,10 +152,18 @@ private final class CommandField: CommandInputField {
         scheduleMeasurement()
     }
 
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted, !focusesOnAttach, let editor = currentEditor() as? NSTextView, !editor.hasMarkedText() {
+            editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        }
+        return accepted
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window { DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, self.window === window else { return }
+        if focusesOnAttach, let window { DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, focusesOnAttach, self.window === window else { return }
             window?.makeFirstResponder(self)
         } }
     }

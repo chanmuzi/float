@@ -1,0 +1,162 @@
+import AppKit
+import Testing
+import FieldTestSupport
+import Models
+import Scheduling
+import Theme
+@testable import Reminders
+
+extension ReminderCandidateTests {
+    @Test func scheduleFocusLoop() throws {
+        try fixture { _, store, id in
+            let item = ScheduleItem(start: now, title: "야세 신발 보러 성수 방문 출발")
+            let event = ScheduleItem(start: now, end: now.addingTimeInterval(3600), title: "일정")
+            try store.update(id) { $0.schedules = [item, event] }
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            let bridge = FakeCalendarBridge()
+            coordinator.calendarChoices = bridge.writableChoices(for:)
+            let owner = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            defer { coordinator.close(); owner.orderOut(nil) }
+            owner.alphaValue = 0
+            owner.orderBack(nil)
+            let anchor = try #require(owner.contentView)
+            for passive in [true, false] {
+                coordinator.allowsKeyWindows = !passive
+                try coordinator.show(id, anchor: anchor, selectedID: passive ? item.id : nil)
+                settle()
+                let root = try #require(coordinator.contentView)
+                let window = try #require(root.window)
+                window.appearance = NSAppearance(named: .aqua)
+                let model = try #require(coordinator.model)
+                #expect(window.firstResponder === window)
+                if !passive {
+                    let initial = try sample(root, at: CGPoint(x: 145, y: 57))
+                    try tab(window)
+                    settle()
+                    try tab(window)
+                    settle()
+                    #expect(try sample(root, at: CGPoint(x: 145, y: 57)) < initial - 0.015)
+                    model.select(event.id)
+                    settle()
+                }
+                #expect(window.firstResponder === window)
+                let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+                #expect(title.currentEditor() == nil)
+                if let frame = window.contentView?.superview { verifyRings(in: frame) }
+                let times = passive ? ["시작"] : ["시작", "끝"]
+                let fields = ["제목", "날짜"] + times.flatMap { name in ["period", "hour", "minute"].map { name + $0 } }
+                    + ["종일", "캘린더", "알림"]
+                @MainActor func readBackgrounds() throws -> [String: CGFloat] {
+                    var samples: [String: CGFloat] = [:]
+                    @MainActor func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap { views(in: $0) } }
+                    let buttons = views(in: root).compactMap { $0 as? NSButton }
+                    for name in ["날짜", "종일", "캘린더", "알림"] {
+                        let control = try #require(name == "날짜" ? model.pickerAnchor : buttons.first { $0.accessibilityLabel() == name })
+                        let frame = control.convert(control.bounds, to: root)
+                        // 글리프와 손잡이를 피해서 바탕 안쪽 한 점을 읽는다.
+                        let x = name == "종일" ? frame.maxX - 6 : frame.minX + 3
+                        samples[name] = try sample(root, at: CGPoint(x: x, y: frame.midY))
+                    }
+                    return samples
+                }
+                let initialColors = try readBackgrounds()
+                @MainActor func inspect(_ expected: String, backward: Bool) throws {
+                    try tab(window, backward: backward)
+                    settle()
+                    let responder = try #require(window.firstResponder as? NSView)
+                    var ancestor: NSView? = responder
+                    while let view = ancestor {
+                        #expect(view.focusRingType == .none, "\(expected) \(type(of: view))")
+                        ancestor = view.superview
+                    }
+                    let frame = responder.convert(responder.bounds, to: root)
+                    let actual: String
+                    if let editor = responder as? NSTextView, editor === title.currentEditor() {
+                        actual = "제목"
+                        #expect(editor.selectedRange().length == 0)
+                        if passive || window.isKeyWindow {
+                            let editing = try #require(editor as? ThinCaretFieldEditor)
+                            #expect(editing.caret?.isActive == true)
+                        }
+                    } else if let date = FieldGeometry.fields(in: root).first(where: { $0.accessibilityLabel() == "날짜를 입력하세요" }), date.currentEditor() === responder {
+                        actual = "날짜"
+                    } else if let clock = responder as? ClockPicker {
+                        let segment = try #require(clock.segments.first { $0.part == clock.selected })
+                        let y = frame.midY - segment.ink.height / 2 + 1
+                        let selected = try sample(root, at: CGPoint(x: frame.minX + segment.ink.midX, y: y))
+                        let editing = try sample(root, at: CGPoint(x: frame.minX + 1, y: frame.midY))
+                        #expect(selected < editing - 0.025 && editing < 0.98)
+
+                        actual = (clock.accessibilityLabel() ?? "") + (clock.selected.map { String(describing: $0) } ?? "")
+                    } else if responder === model.switchField {
+                        actual = "종일"
+                    } else if let button = responder as? NSButton {
+                        actual = button.accessibilityLabel() ?? ""
+                    } else { actual = String(describing: type(of: responder)) }
+                    print("포커스", passive, backward, expected, actual, frame)
+                    try #require(actual == expected)
+                    let colors = try readBackgrounds()
+                    for (name, initial) in initialColors {
+                        let color = try #require(colors[name])
+                        if name == expected { #expect(color < initial - 0.015, "\(name) \(color) / \(initial)") }
+                        else { #expect(abs(color - initial) < 0.01, "\(expected) 뒤 \(name) \(color) / \(initial)") }
+                    }
+                }
+                // 첫 역방향 진입과 순환 경계도 실제 창에서 통과한다.
+                if passive {
+                    try inspect("제목", backward: false)
+                    try inspect("알림", backward: true)
+                } else { try inspect("알림", backward: true) }
+                for field in fields { try inspect(field, backward: false) }
+                for field in fields.dropLast().reversed() { try inspect(field, backward: true) }
+                if passive {
+                    for _ in 0..<3 { try tab(window, backward: true); settle() }
+                    let toggle = try #require(model.switchField)
+                    #expect(window.firstResponder === toggle)
+                    toggle.performClick(nil)
+                    settle()
+                    #expect(model.dateOnly && !model.showsAlert && model.startField == nil)
+                    try tab(window)
+                    settle()
+                    #expect((window.firstResponder as? NSButton)?.accessibilityLabel() == "캘린더")
+                    try tab(window)
+                    settle()
+                    #expect(window.firstResponder === title.currentEditor())
+                }
+                model.select(nil)
+                settle()
+                #expect(window.firstResponder === window)
+                coordinator.close()
+                try coordinator.show(id, anchor: anchor, selectedID: passive ? nil : item.id)
+                settle()
+                let reopened = try #require(coordinator.contentView?.window)
+                #expect(reopened.firstResponder === reopened)
+                coordinator.close()
+            }
+        }
+    }
+
+    private func verifyRings(in view: NSView) {
+        #expect(view.focusRingType == .none, "\(type(of: view))")
+        for child in view.subviews { verifyRings(in: child) }
+    }
+
+    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.24)) }
+
+    private func tab(_ window: NSWindow, backward: Bool = false) throws {
+        let characters = backward ? "\u{19}" : "\t"
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: backward ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 48))
+        NSApp.sendEvent(key)
+    }
+
+    private func sample(_ root: NSView, at point: CGPoint) throws -> CGFloat {
+        let rect = CGRect(origin: point, size: CGSize(width: 1, height: 1))
+        let bitmap = try #require(root.bitmapImageRepForCachingDisplay(in: rect))
+        root.cacheDisplay(in: rect, to: bitmap)
+        return try #require(bitmap.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB)).redComponent
+    }
+}

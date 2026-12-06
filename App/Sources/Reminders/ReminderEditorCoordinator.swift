@@ -32,7 +32,8 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         model.calendarChoices = calendarChoices
         model.destination = destination
         self.model = model
-        let view = NSHostingView(rootView: ReminderEditorView(model: model, theme: theme, close: { [weak self] in self?.close() }))
+        let view = ScheduleHostingView(rootView: ReminderEditorView(model: model, theme: theme, close: { [weak self] in self?.close() }))
+        view.showsPassiveCaret = !allowsKeyWindows
         let size = view.fittingSize
         view.frame = NSRect(origin: .zero, size: size)
         contentView = view
@@ -62,6 +63,8 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
             popover = value
             value.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         }
+        view.resetFocus()
+        model.onSelectionChange = { [weak view] in view?.resetFocus() }
         observeDismissal()
         trackSize(model)
     }
@@ -196,6 +199,36 @@ public final class ReminderEditorCoordinator: NSObject, NSPopoverDelegate {
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
     }
 }
+/// 일정 창에는 키 뷰가 생길 때마다 SwiftUI의 래퍼와 필드 편집기도 함께 들어온다.
+private final class ScheduleHostingView: NSHostingView<ReminderEditorView> {
+    var showsPassiveCaret = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.initialFirstResponder = self
+    }
+
+    func resetFocus() {
+        window?.makeFirstResponder(nil)
+    }
+
+    override func layout() {
+        super.layout()
+        // 팝오버의 콘텐츠와 필드 편집기의 클립 뷰까지 같은 정책을 적용한다.
+        func disableRing(_ view: NSView) {
+            if view.focusRingType != .none { view.focusRingType = .none }
+            if showsPassiveCaret, let caret = (view as? CommandInputField)?.commandEditor.caret, !caret.forcesVisible {
+                caret.forcesVisible = true
+            }
+            for child in view.subviews { disableRing(child) }
+        }
+        var root: NSView = self
+        while let parent = root.superview { root = parent }
+        disableRing(root)
+        (window?.firstResponder as? ThinCaretFieldEditor)?.caret?.reposition()
+    }
+}
+
 private final class ReminderPreviewPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

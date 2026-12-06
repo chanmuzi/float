@@ -4,25 +4,43 @@ package struct SettingsSwitch: ToggleStyle {
     let theme: Theme
     let compact: Bool
     package init(theme: Theme, compact: Bool = false) { self.theme = theme; self.compact = compact }
-    @Environment(\.accessibilityReduceMotion) private var reduced
+
     @State private var hovered = false
     package func makeBody(configuration: Configuration) -> some View {
-        let height = theme.component(compact ? .scheduleSwitchHeight : .settingsSwitchHeight)
-        let inset = compact ? (height - theme.component(.menuIcon)) / 2 : theme.component(.iconButtonGap)
         Button { configuration.isOn.toggle() } label: {
-            Capsule().fill(theme.color(configuration.isOn ? .text : .surface3))
-                .frame(width: theme.component(compact ? .scheduleSwitchWidth : .settingsSwitchWidth), height: height)
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(theme.color(configuration.isOn ? .onAccent : .text2))
-                        .frame(width: height - inset * 2, height: height - inset * 2)
-                        .padding(inset)
-                }.overlay { Capsule().fill(hovered || theme.previewsSurfaceHover ? theme.color(.hover) : .clear).allowsHitTesting(false) }
-                .frame(height: theme.component(.controlHeight)).contentShape(Rectangle())
+            SettingsSwitchTrack(theme: theme, compact: compact, isOn: configuration.isOn, highlighted: hovered)
                 .onHover { hovered = $0 }
-                .animation(reduced ? nil : theme.motion.animation, value: hovered)
-                .animation(reduced ? nil : theme.motion.animation, value: configuration.isOn)
         }.buttonStyle(.plain)
             .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+    }
+}
+
+package struct SettingsSwitchTrack: View {
+    let theme: Theme
+    let compact: Bool
+    let isOn: Bool
+    let highlighted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    package init(theme: Theme, compact: Bool, isOn: Bool, highlighted: Bool) {
+        self.theme = theme
+        self.compact = compact
+        self.isOn = isOn
+        self.highlighted = highlighted
+    }
+    package var body: some View {
+        let height = theme.component(compact ? .scheduleSwitchHeight : .settingsSwitchHeight)
+        let inset = compact ? (height - theme.component(.menuIcon)) / 2 : theme.component(.iconButtonGap)
+        Capsule().fill(theme.color(isOn ? .text : .surface3))
+            .frame(width: theme.component(compact ? .scheduleSwitchWidth : .settingsSwitchWidth), height: height)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Circle().fill(theme.color(isOn ? .onAccent : .text2))
+                    .frame(width: height - inset * 2, height: height - inset * 2)
+                    .padding(inset)
+            }.overlay { Capsule().fill(highlighted || theme.previewsSurfaceHover ? theme.color(.hover) : .clear).allowsHitTesting(false) }
+            .frame(height: theme.component(.controlHeight)).contentShape(Rectangle())
+            .animation(reduced ? nil : theme.motion.animation, value: highlighted)
+            .animation(reduced ? nil : theme.motion.animation, value: isOn)
     }
 }
 

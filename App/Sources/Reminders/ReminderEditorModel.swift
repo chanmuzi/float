@@ -15,7 +15,7 @@ public final class ReminderEditorModel {
     #if DEBUG
     package func previewClockEditing() {
         guard let startField, let window = startField.window else { return }
-        window.selectKeyView(following: startField.exit)
+        startField.focus(backward: false)
         if startField.selected != .hour, let tab = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                       windowNumber: window.windowNumber, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
                                       isARepeat: false, keyCode: 48) {
@@ -27,6 +27,7 @@ public final class ReminderEditorModel {
     package var previewCompletionHoverID: String?
     @ObservationIgnored package var previewCenters: [String: CGFloat] = [:]
     #endif
+    @ObservationIgnored var onSelectionChange: (() -> Void)?
     public var selectedID: String?
     public var input = "" { didSet { if input != oldValue { rebuildCandidates() } } }
     public private(set) var candidates: [ScheduleItem] = []
@@ -52,13 +53,21 @@ public final class ReminderEditorModel {
     @ObservationIgnored weak var startField: ClockPicker?
     @ObservationIgnored weak var endField: ClockPicker?
 
+    @ObservationIgnored weak var switchField: NSButton?
+
+    func focusSwitch() {
+        if let switchField { switchField.window?.makeFirstResponder(switchField) }
+    }
+
+    func setAllDay(_ value: Bool) {
+        dateOnly = value
+        if !value && end <= start { end = calendar.date(byAdding: .hour, value: 1, to: start)! }
+        save()
+    }
+
     func focusTime(isEnd: Bool, backward: Bool = false) {
         let field = isEnd ? endField : startField
-        DispatchQueue.main.async { [weak field] in
-            guard let field, let window = field.window else { return }
-            if backward { window.selectKeyView(preceding: field.exit) }
-            else { window.selectKeyView(following: field.exit) }
-        }
+        field?.focus(backward: backward)
     }
 
     func changeTime(_ time: Date, isEnd: Bool) {
@@ -163,6 +172,7 @@ public final class ReminderEditorModel {
         }
     }
     public func select(_ id: String?) {
+        if selectedID != id { onSelectionChange?() }
         focusToken += 1
         datePicker = nil
         selectedID = id

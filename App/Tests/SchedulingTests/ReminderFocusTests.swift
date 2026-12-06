@@ -96,7 +96,18 @@ extension ReminderCandidateTests {
                     } else { actual = String(describing: type(of: responder)) }
                     print("포커스", passive, backward, expected, actual, frame)
                     try #require(actual == expected)
-                    let colors = try readBackgrounds()
+                    // 강조는 dur 동안 칠해진다. 화면 갱신이 늦게 오는 실행이 있어 기대한 색에 닿을 때까지 조금 더 기다린다.
+                    @MainActor func settled(_ colors: [String: CGFloat]) -> Bool {
+                        initialColors.allSatisfy { name, initial in
+                            guard let color = colors[name] else { return false }
+                            return name == expected ? color < initial - 0.015 : abs(color - initial) < 0.01
+                        }
+                    }
+                    var colors = try readBackgrounds()
+                    for _ in 0..<4 where !settled(colors) {
+                        settle()
+                        colors = try readBackgrounds()
+                    }
                     for (name, initial) in initialColors {
                         let color = try #require(colors[name])
                         if name == expected { #expect(color < initial - 0.015, "\(name) \(color) / \(initial)") }
@@ -114,7 +125,9 @@ extension ReminderCandidateTests {
                     for _ in 0..<3 { try tab(window, backward: true); settle() }
                     let toggle = try #require(model.switchField)
                     #expect(window.firstResponder === toggle)
-                    toggle.performClick(nil)
+                    // performClick은 nextEvent로 이벤트 스레드를 깨운다. 그 뒤 시스템 이벤트가 오면 HIToolbox가 메인 런루프에
+                    // 멈춤을 보내고, 뒤따르는 비동기 테스트의 바깥 루프가 끝나 테스트 프로세스가 결과 없이 끝난다.
+                    #expect(toggle.sendAction(toggle.action, to: toggle.target))
                     settle()
                     #expect(model.dateOnly && !model.showsAlert && model.startField == nil)
                     try tab(window)
@@ -252,6 +265,52 @@ extension ReminderCandidateTests {
                         #expect(abs(titleTop() - resting) < 0.5, "\(passive) \(open) \(titleTop()) / \(resting)")
                     }
                 }
+                coordinator.close()
+            }
+        }
+    }
+}
+
+extension ReminderCandidateTests {
+    /// SwiftUI 포커스 상태와 실제 키 뷰가 어긋나도(키 창에서 AppKit 단추가 포커스를 가진 경우) 알림에서 Tab이 돌고 Shift+Tab이 돌아간다.
+    @Test func tabMovesFromAppKitFocusedValueButtons() throws {
+        try fixture { _, store, id in
+            let item = ScheduleItem(start: now, title: "알림")
+            try store.update(id) { $0.schedules = [item] }
+            let coordinator = ReminderEditorCoordinator(notes: store, theme: try Theme.bundled())
+            let bridge = FakeCalendarBridge()
+            coordinator.calendarChoices = bridge.writableChoices(for:)
+            let owner = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            defer { coordinator.close(); owner.orderOut(nil) }
+            owner.alphaValue = 0
+            owner.orderBack(nil)
+            for passive in [true, false] {
+                coordinator.allowsKeyWindows = !passive
+                try coordinator.show(id, anchor: try #require(owner.contentView), selectedID: item.id)
+                pause()
+                let root = try #require(coordinator.contentView)
+                let window = try #require(root.window)
+                @MainActor func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+                @MainActor func button(_ label: String) throws -> NSButton {
+                    try #require(views(root).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == label })
+                }
+                let title = try #require(FieldGeometry.fields(in: root).first { $0.accessibilityLabel() == "제목" })
+                // Tab: 알림에서 제목으로 돈다.
+                window.makeFirstResponder(try button("알림"))
+                pause()
+                try press(window)
+                pause()
+                #expect(window.firstResponder === title.currentEditor(), "\(passive) tab \(String(describing: window.firstResponder))")
+                // Shift+Tab: 알림에서 캘린더로, 캘린더에서 종일로.
+                window.makeFirstResponder(try button("알림"))
+                pause()
+                try press(window, backward: true)
+                pause()
+                #expect(window.firstResponder === (try button("캘린더")), "\(passive) shift-tab")
+                try press(window, backward: true)
+                pause()
+                #expect(window.firstResponder === coordinator.model?.switchField, "\(passive) shift-tab 2")
                 coordinator.close()
             }
         }

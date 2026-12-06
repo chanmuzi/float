@@ -37,6 +37,8 @@ public struct ValuePopup: View {
             control.background(hovered || focused ? theme.color(.hover) : .clear,
                                in: RoundedRectangle(cornerRadius: theme.component(.settingsNavHoverRadius)))
                 .animation(reduced ? nil : theme.motion.animation, value: hovered || focused)
+                // 부모가 정한 자리는 움직임 밖에 둔다. 같은 순간에 줄이 밀리면 값 칸이 날아가 보인다.
+                .geometryGroup()
                 .padding(.horizontal, -theme.component(.settingsNavHoverOutset))
         } else {
             control

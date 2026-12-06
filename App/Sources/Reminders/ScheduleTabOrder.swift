@@ -3,14 +3,15 @@ import SwiftUI
 
 struct ScheduleTabOrder: NSViewRepresentable {
     let model: ReminderEditorModel
-    let step: (Bool, Bool) -> Void
+    /// 거꾸로 가는지와 지금 키 입력을 받는 뷰(없으면 nil).
+    let step: (Bool, NSView?) -> Void
     func makeNSView(context: Context) -> Monitor { Monitor() }
     func updateNSView(_ view: Monitor, context: Context) { view.model = model; view.step = step }
     static func dismantleNSView(_ view: Monitor, coordinator: ()) { view.stop() }
 
     final class Monitor: NSView {
         weak var model: ReminderEditorModel?
-        var step: ((Bool, Bool) -> Void)?
+        var step: ((Bool, NSView?) -> Void)?
         private var token: Any?
         override func viewDidMoveToWindow() {
             stop()
@@ -31,8 +32,7 @@ struct ScheduleTabOrder: NSViewRepresentable {
                         return nil
                     }
                 }
-                let responder = window?.firstResponder as? NSView
-                step?(event.modifierFlags.contains(.shift), responder != nil)
+                step?(event.modifierFlags.contains(.shift), window?.firstResponder as? NSView)
                 return nil
             }
         }

@@ -27,6 +27,7 @@ struct ScheduleTimeField: View {
                     }
                 }.allowsHitTesting(false)
                     .animation(reduced ? nil : theme.motion.animation, value: highlights)
+                    .geometryGroup()
             }
     }
 }

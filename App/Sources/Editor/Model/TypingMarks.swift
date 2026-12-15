@@ -129,7 +129,10 @@ nonisolated extension EditorCommands {
             } ?? true
             let wrapped = lines.enumerated()
                 .map { index, line in
-                    line.trimmingCharacters(in: .whitespaces).isEmpty || (index == 0 && !firstIsRead) ? line : opens + line + closes
+                    guard !line.trimmingCharacters(in: .whitespaces).isEmpty, index != 0 || firstIsRead else { return line }
+                    // 붙여넣을 때 맞춘 들여쓰기는 줄 머리에 두고 글자만 감싼다.
+                    let indent = line.prefix { $0 == "\t" }
+                    return String(indent) + opens + line.dropFirst(indent.count) + closes
                 }
                 .joined(separator: "\n")
             // 커서를 안에 둔 구간은 `replacing`이 줄바꿈 앞에서 닫고 뒤에서 다시 연다.

@@ -22,7 +22,7 @@ import Theme
         var presses = 0
         var activations = 0
         button.onPress = { presses += 1 }
-        note.onButtonPress = {
+        note.onActivationPress = {
             activations += 1
             // 시험 실행기는 앱을 활성화하지 않으므로 실제 main 플래그는 false다.
             // 이벤트가 활성화 콜백 전에 노트를 main 후보로 지정해야 한다.

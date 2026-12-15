@@ -30,9 +30,8 @@ final class NotePanelWindow: NSPanel {
     /// 사용자가 이 창 안을 눌렀다(왼쪽 버튼). 키 창이 되는 것과 따로 알린다(이미 키 창이면 키 창 알림이 오지 않는다).
     var onMouseDown: (() -> Void)?
 
-    /// 사용자가 이 창의 버튼(`ClickableView`)을 누르기 시작했다. 앱이 앞에 있지 않으면 앞으로 가져온다
-    /// (보통 창을 누른 것과 같다. 버튼으로 가는 누름은 AppKit의 창 처리를 거치지 않으므로 따로 알린다).
-    var onButtonPress: (() -> Void)?
+    /// 본문이나 버튼을 누르면 키 창을 먼저 정하고, 앱이 뒤에 있으면 앞으로 가져온다.
+    var onActivationPress: (() -> Void)?
 
     /// 앱이 시켜서 키 창이 되려 한 횟수. 시험이 "시켰는지"를 본다(시험에서는 실제로 키 창이 되지 않게 꺼 둔다).
     private(set) var keyRequestCount = 0
@@ -83,25 +82,31 @@ final class NotePanelWindow: NSPanel {
             requestMain()
             onMouseDown?()
         }
-        if deliverToButton(event) { return }
+        if handleMouseEvent(event) { return }
         super.sendEvent(event)
     }
 
-    /// 버튼으로 가는 누름과 그 뒤의 끌기, 뗌은 창이 다른 일을 하기 전에 그 버튼에 곧바로 건넨다.
+    /// 본문은 포커스만 준비하고, 버튼은 누름과 그 뒤의 끌기, 뗌을 직접 건넨다.
     ///
     /// AppKit에 맡기면 두 곳에서 누름이 사라졌다. 테두리 없는 창의 모서리 근처는 크기 조절 자리라 그 안의 버튼
     /// (오른쪽 위의 핀, 오른쪽 아래의 닫기)을 누르면 창이 크기 조절을 시작했고, 키 창이 아니거나 앱이 뒤에 있을 때의
     /// 첫 누름은 누른 뷰가 `acceptsFirstMouse`로 받겠다고 해야 전달되었다.
     /// - Returns: 버튼이 받았으면 참.
-    private func deliverToButton(_ event: NSEvent) -> Bool {
+    private func handleMouseEvent(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown:
             // 앞선 누름의 뗌이 이 창에 오지 않았을 수 있다(창이 내려감 등). 남은 버튼을 먼저 잊는다.
             pressedButton = nil
-            guard let button = button(at: event.locationInWindow) else { return false }
+            let target = hitView(at: event.locationInWindow)
+            if let body = target as? NSTextView, !body.isFieldEditor, !event.modifierFlags.contains(.command) {
+                // 본문은 AppKit이 클릭 위치와 드래그를 처리하도록 원래 이벤트를 그대로 보낸다.
+                activateForPress()
+                if firstResponder !== body { makeFirstResponder(body) }
+                return false
+            }
+            guard let button = target as? ClickableView else { return false }
             pressedButton = button
-            if allowsKey, !isKeyWindow { makeKeyAndOrderFront(nil) }
-            onButtonPress?()
+            activateForPress()
             button.mouseDown(with: event)
             return true
         case .leftMouseDragged:
@@ -121,10 +126,19 @@ final class NotePanelWindow: NSPanel {
         }
     }
 
+    private func activateForPress() {
+        if allowsKey, !isKeyWindow { makeKeyAndOrderFront(nil) }
+        onActivationPress?()
+    }
+
     /// 창 좌표의 그 점에서 누름을 받을 버튼.
     func button(at pointInWindow: NSPoint) -> ClickableView? {
+        hitView(at: pointInWindow) as? ClickableView
+    }
+
+    private func hitView(at pointInWindow: NSPoint) -> NSView? {
         guard let content = contentView, let frameView = content.superview else { return nil }
-        return content.hitTest(frameView.convert(pointInWindow, from: nil)) as? ClickableView
+        return content.hitTest(frameView.convert(pointInWindow, from: nil))
     }
 
     /// 핀이 켜지면 다른 앱 위에 뜬다. 끄면 보통 창처럼 뒤로 갈 수 있다.

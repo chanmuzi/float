@@ -182,10 +182,10 @@ import Theme
 
         coordinator.allowsKeyWindows = true
         controller.panel.allowsKey = false
-        coordinator.noteButtonPressed()
+        coordinator.notePressed()
         #expect(activations == 1)
         coordinator.isAppActive = { true }
-        coordinator.noteButtonPressed()
+        coordinator.notePressed()
         #expect(activations == 1)
         coordinator.allowsKeyWindows = false
     }

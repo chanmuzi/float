@@ -447,9 +447,9 @@ public final class NotePanelCoordinator {
 
     // MARK: - 안쪽
 
-    /// 사용자가 노트 창의 버튼을 누르기 시작했다. 보통 창을 누른 것처럼 앱이 앞으로 온다(D-025).
+    /// 사용자가 노트 창의 본문이나 버튼을 눌렀다. 보통 창을 누른 것처럼 앱이 앞으로 온다(D-025).
     /// 키 창을 끈 확인용 실행과 시험(`allowsKeyWindows`)에서는 앱을 앞으로 가져오지 않는다.
-    func noteButtonPressed() {
+    func notePressed() {
         guard allowsKeyWindows else { return }
         if !isAppActive() { activateApp() }
     }

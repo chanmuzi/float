@@ -96,7 +96,7 @@ final class NoteWindowController: NSObject {
         root.cornerButtons.onFormat = nil
         panel.onResponderChange = nil
         panel.onMouseDown = nil
-        panel.onButtonPress = nil
+        panel.onActivationPress = nil
         root.onHoverChange = nil
         root.onLayout = nil
     }
@@ -287,7 +287,7 @@ final class NoteWindowController: NSObject {
             refreshChrome(animated: true)
             if inside { root.syncButtonHover() }
         }
-        panel.onButtonPress = { [unowned self] in coordinator?.noteButtonPressed() }
+        panel.onActivationPress = { [unowned self] in coordinator?.notePressed() }
         editor.setTitleFocusAction { [weak self] in self?.root.topRow.beginTitleEditing() }
         editor.onTextChange = { [unowned self] text in
             exchangedBody = text

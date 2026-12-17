@@ -21,8 +21,7 @@ extension EditorController {
     private func runCommand(_ action: EditorAction) {
         if textView.hasMarkedText() {
             guard action.commitsComposition else { return }
-            textView.unmarkText()
-            textView.inputContext?.discardMarkedText()
+            endCompositionWithoutInputMethod()
         }
         if action != .highlight, editSelectedBlocks(action.editingAction) { return }
         let selection = clamped(textView.selectedRange())

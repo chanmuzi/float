@@ -4,6 +4,17 @@ import AppKit
 // 자리를 만들고, 조합이 글자 없이 끝나면 만들어 둔 것을 치운다.
 
 extension EditorController {
+    /// 입력기를 거치지 않고 편집기가 조합을 끝낸다(되돌리기, 단축키 명령, 원문 교체, 바깥 변경).
+    ///
+    /// 입력기에도 끝났다고 알린다(`discardMarkedText`). 알리지 않으면 입력 문맥이 조합 중이라고 믿는 채로 남아,
+    /// 텍스트 뷰가 그 뒤의 마우스 누름을 모두 입력기에 먼저 넘기고 입력기가 그것을 가져간다.
+    /// 그러면 본문을 눌러도 커서가 옮겨지지 않고, 두 번 눌러도 단어가 선택되지 않는다.
+    func endCompositionWithoutInputMethod() {
+        guard textView.hasMarkedText() else { return }
+        textView.unmarkText()
+        textView.inputContext?.discardMarkedText()
+    }
+
     /// 입력기가 기호와 마지막 Space를 한 번에 확정하면 delegate가 아직 marked text를 보고
     /// 변환을 건너뛴다. 줄 머리 변환이나 인라인 서식 끝에서 확정과 Space를 나눠 기존 입력 경로로 보낸다.
     func separatesCommittedTrigger(_ text: String, replacementRange: NSRange) -> Bool {

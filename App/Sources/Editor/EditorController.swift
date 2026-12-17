@@ -394,7 +394,7 @@ final class EditorController: NSObject {
         absorbRun = nil
         codeTag = nil
         swallowsCodeTriggerKey = false
-        if textView.hasMarkedText() { textView.unmarkText() }
+        endCompositionWithoutInputMethod()
         // 통째로 바꿔 넣는 글에는 미뤄 둔 바깥의 변경이 이미 들어 있거나, 더는 맞지 않는다.
         deferredOutsideEdit = nil
         pendingLineBreak = nil

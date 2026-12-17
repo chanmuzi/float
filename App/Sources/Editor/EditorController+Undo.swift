@@ -108,7 +108,7 @@ extension EditorController {
     /// 되돌리기(또는 다시 하기) 한 단계.
     func replayUndo(redo: Bool) {
         guard let storage = textView.textStorage, textView.isEditable, !isReplayingUndo else { return }
-        if textView.hasMarkedText() { textView.unmarkText() }
+        endCompositionWithoutInputMethod()
         closeUndoRecord()
         guard var record = redo ? history.redoStack.last : history.undoStack.last else { return }
         // 적어 둔 글이 그 자리에 그대로 있을 때만 쓴다. 어긋난 단계를 쓰면 엉뚱한 글을 지우거나 엉뚱한 자리에

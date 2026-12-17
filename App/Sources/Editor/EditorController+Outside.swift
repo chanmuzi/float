@@ -39,7 +39,7 @@ extension EditorController {
         // 전의 글이어서, 알리면 바깥(노트 창)이 그 글을 저장해 방금 받은 변경을 덮어쓴다.
         let wasPending = hasPendingChange
         holdsChangeNotification = true
-        textView.unmarkText()
+        endCompositionWithoutInputMethod()
         holdsChangeNotification = false
         recordFoldChangeForUndo()
         hasPendingChange = wasPending

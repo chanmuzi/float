@@ -242,6 +242,10 @@ final class EditorTextView: PlainTextInputView {
 
     // MARK: 한글 조합
 
+    /// 확인용: 시스템 입력 문맥 대신 쓸 것. 테스트가 편집기가 입력기에 무엇을 알렸는지 본다.
+    var inputContextOverride: NSTextInputContext?
+    override var inputContext: NSTextInputContext? { inputContextOverride ?? super.inputContext }
+
     // 조합 중인 글자는 원문에 들어가지만 `textDidChange`가 오지 않는다. 그 글자까지 저장되고
     // 조합 중에 줄이 넘어가도 창 높이가 따라가도록 곧바로 알린다.
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
